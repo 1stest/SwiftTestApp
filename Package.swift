@@ -1,4 +1,4 @@
-// swift-tools-version: 6.4
+// swift-tools-version: 6.2
 // The swift-tools-version declares the minimum version of Swift required to build this package.
 
 import PackageDescription
@@ -11,14 +11,18 @@ let package = Package(
         .executableTarget(
             name: "Cursor_Folders",
             swiftSettings: [
-                .enableUpcomingFeature("ApproachableConcurrency"),
+                .defaultIsolation(MainActor.self),
+                .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+                .enableUpcomingFeature("InferIsolatedConformances"),
             ],
         ),
         .testTarget(
             name: "Cursor_FoldersTests",
             dependencies: ["Cursor_Folders"],
             swiftSettings: [
-                .enableUpcomingFeature("ApproachableConcurrency"),
+                .defaultIsolation(MainActor.self),
+                .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+                .enableUpcomingFeature("InferIsolatedConformances"),
             ],
         ),
     ]
