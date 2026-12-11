@@ -10,6 +10,10 @@
 		A10000000000000000000001 /* GTOneApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000011 /* GTOneApp.swift */; };
 		A10000000000000000000002 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000012 /* LoginView.swift */; };
 		A10000000000000000000003 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000013 /* Assets.xcassets */; };
+		A10000000000000000000004 /* MainMenuView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000015 /* MainMenuView.swift */; };
+		A10000000000000000000005 /* SpeechView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000016 /* SpeechView.swift */; };
+		A10000000000000000000006 /* SpeechRecognizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000017 /* SpeechRecognizer.swift */; };
+		A10000000000000000000007 /* TextDemoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000018 /* TextDemoView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -17,6 +21,10 @@
 		A10000000000000000000012 /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
 		A10000000000000000000013 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A10000000000000000000014 /* GTOne.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = GTOne.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000015 /* MainMenuView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainMenuView.swift; sourceTree = "<group>"; };
+		A10000000000000000000016 /* SpeechView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechView.swift; sourceTree = "<group>"; };
+		A10000000000000000000017 /* SpeechRecognizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechRecognizer.swift; sourceTree = "<group>"; };
+		A10000000000000000000018 /* TextDemoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextDemoView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -43,6 +51,10 @@
 			children = (
 				A10000000000000000000011 /* GTOneApp.swift */,
 				A10000000000000000000012 /* LoginView.swift */,
+				A10000000000000000000015 /* MainMenuView.swift */,
+				A10000000000000000000016 /* SpeechView.swift */,
+				A10000000000000000000017 /* SpeechRecognizer.swift */,
+				A10000000000000000000018 /* TextDemoView.swift */,
 				A10000000000000000000013 /* Assets.xcassets */,
 			);
 			path = GTOne;
@@ -127,6 +139,10 @@
 			files = (
 				A10000000000000000000001 /* GTOneApp.swift in Sources */,
 				A10000000000000000000002 /* LoginView.swift in Sources */,
+				A10000000000000000000004 /* MainMenuView.swift in Sources */,
+				A10000000000000000000005 /* SpeechView.swift in Sources */,
+				A10000000000000000000006 /* SpeechRecognizer.swift in Sources */,
+				A10000000000000000000007 /* TextDemoView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -181,6 +197,8 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "The microphone is used to turn your speech into text.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Speech recognition turns what you say into text on this device.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -210,6 +228,8 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "The microphone is used to turn your speech into text.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Speech recognition turns what you say into text on this device.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

@@ -41,15 +41,8 @@ struct LoginView: View {
             }
             .padding()
             .navigationDestination(isPresented: $isLoggedIn) {
-                HelloView()
+                MainMenuView()
             }
         }
-    }
-}
-
-struct HelloView: View {
-    var body: some View {
-        Text("hello world!")
-            .font(.largeTitle)
     }
 }
