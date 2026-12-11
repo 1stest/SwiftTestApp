@@ -14,6 +14,8 @@
 		A10000000000000000000005 /* SpeechView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000016 /* SpeechView.swift */; };
 		A10000000000000000000006 /* SpeechRecognizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000017 /* SpeechRecognizer.swift */; };
 		A10000000000000000000007 /* TextDemoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000018 /* TextDemoView.swift */; };
+		A10000000000000000000008 /* SheetFormView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000019 /* SheetFormView.swift */; };
+		A10000000000000000000009 /* SheetFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001A /* SheetFile.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -25,6 +27,8 @@
 		A10000000000000000000016 /* SpeechView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechView.swift; sourceTree = "<group>"; };
 		A10000000000000000000017 /* SpeechRecognizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechRecognizer.swift; sourceTree = "<group>"; };
 		A10000000000000000000018 /* TextDemoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextDemoView.swift; sourceTree = "<group>"; };
+		A10000000000000000000019 /* SheetFormView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheetFormView.swift; sourceTree = "<group>"; };
+		A1000000000000000000001A /* SheetFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheetFile.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -55,6 +59,8 @@
 				A10000000000000000000016 /* SpeechView.swift */,
 				A10000000000000000000017 /* SpeechRecognizer.swift */,
 				A10000000000000000000018 /* TextDemoView.swift */,
+				A10000000000000000000019 /* SheetFormView.swift */,
+				A1000000000000000000001A /* SheetFile.swift */,
 				A10000000000000000000013 /* Assets.xcassets */,
 			);
 			path = GTOne;
@@ -143,6 +149,8 @@
 				A10000000000000000000005 /* SpeechView.swift in Sources */,
 				A10000000000000000000006 /* SpeechRecognizer.swift in Sources */,
 				A10000000000000000000007 /* TextDemoView.swift in Sources */,
+				A10000000000000000000008 /* SheetFormView.swift in Sources */,
+				A10000000000000000000009 /* SheetFile.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

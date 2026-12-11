@@ -4,6 +4,14 @@ struct MainMenuView: View {
     var body: some View {
         VStack(spacing: 16) {
             NavigationLink {
+                SheetFormView()
+            } label: {
+                Text("Fill out sheet")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+
+            NavigationLink {
                 SpeechView()
             } label: {
                 Text("Speech to text")
