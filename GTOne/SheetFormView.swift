@@ -1,134 +1,173 @@
 import SwiftUI
 
 struct SheetFormView: View {
-    @State private var steps: [SheetSection] = [
-        SheetSection(id: "name", title: "Name", answer: ""),
-        SheetSection(id: "date", title: "Date", answer: ""),
-        SheetSection(id: "notes", title: "Notes", answer: ""),
+    @State private var sections: [SheetSection] = [
+        SheetSection(id: "engine", title: "Engine", answer: ""),
+        SheetSection(id: "trans", title: "Trans/Running Gear", answer: ""),
+        SheetSection(id: "suspension", title: "Suspension & Steering", answer: ""),
+        SheetSection(id: "braking", title: "Braking System", answer: ""),
+        SheetSection(id: "tyres", title: "Tyres", answer: ""),
+        SheetSection(id: "electrical", title: "Electrical", answer: ""),
+        SheetSection(id: "bodywork", title: "Bodywork", answer: ""),
+        SheetSection(id: "additional", title: "Additional Notes", answer: ""),
     ]
     @State private var index = 0
-    @State private var showReview = false
-    @State private var sendError: String?
     @StateObject private var recognizer = SpeechRecognizer()
 
+    private let sectionColumns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
+
     var body: some View {
-        Group {
-            if showReview {
-                review
-            } else {
-                stepForm
+        VStack(spacing: 12) {
+            navigationPanel
+            sectionCard
+            recordButton
+            if let errorMessage = recognizer.errorMessage {
+                Text(errorMessage)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
+            controlsBox
         }
         .padding()
-        .navigationTitle(showReview ? "Review" : "Fill out sheet")
+        .navigationTitle("Fill out sheet")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: recognizer.transcript) { newValue in
-            guard recognizer.isListening, !showReview else { return }
-            steps[index].answer = newValue
+            guard recognizer.isListening else { return }
+            sections[index].answer = newValue
         }
         .onDisappear {
             recognizer.stop()
         }
     }
 
-    private var stepForm: some View {
-        VStack(spacing: 16) {
-            Text("\(index + 1) of \(steps.count)")
-                .foregroundStyle(.secondary)
+    private var navigationPanel: some View {
+        Panel {
+            VStack(spacing: 10) {
+                Text("Navigation Panel")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
 
-            Text(steps[index].title)
-                .font(.largeTitle)
-
-            TextEditor(text: $steps[index].answer)
-                .frame(minHeight: 120)
-                .padding(8)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
-
-            if let errorMessage = recognizer.errorMessage {
-                Text(errorMessage)
-                    .foregroundStyle(.red)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                LazyVGrid(columns: sectionColumns, spacing: 8) {
+                    ForEach(Array(sections.enumerated()), id: \.element.id) { sectionIndex, section in
+                        Button {
+                            select(sectionIndex)
+                        } label: {
+                            Text(section.title)
+                                .font(.caption)
+                                .multilineTextAlignment(.center)
+                                .lineLimit(2)
+                                .minimumScaleFactor(0.7)
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                                .padding(4)
+                                .background(
+                                    sectionIndex == index ? Color.gray.opacity(0.55) : Color.gray.opacity(0.28),
+                                    in: RoundedRectangle(cornerRadius: 6)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.primary)
+                        .accessibilityAddTraits(sectionIndex == index ? .isSelected : [])
+                    }
+                }
             }
-
-            Button(recognizer.isListening ? "Stop" : "Listen") {
-                recognizer.toggle()
-            }
-            .buttonStyle(.borderedProminent)
-
-            HStack {
-                Button("Redo", action: redo)
-                Button("Remove text", action: removeText)
-            }
-
-            HStack {
-                Button("Back", action: goBack)
-                    .disabled(index == 0)
-                Button("Next", action: goNext)
-            }
-
-            Spacer()
         }
     }
 
-    private var review: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            ForEach(steps) { step in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(step.title)
-                        .font(.headline)
-                    Text(step.answer.isEmpty ? "—" : step.answer)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+    private var sectionCard: some View {
+        Panel {
+            VStack(spacing: 8) {
+                Text(sections[index].title)
+                    .font(.title2)
+                    .frame(maxWidth: .infinity)
+
+                TextEditor(text: $sections[index].answer)
+                    .scrollContentBackground(.hidden)
+                    .padding(4)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .frame(maxHeight: .infinity)
+        }
+    }
+
+    private var recordButton: some View {
+        Button {
+            recognizer.toggle()
+        } label: {
+            Circle()
+                .strokeBorder(Color.primary, lineWidth: 2)
+                .background {
+                    Circle().fill(recognizer.isListening ? Color.primary.opacity(0.18) : Color.clear)
+                }
+                .frame(width: 72, height: 72)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(recognizer.isListening ? "Stop" : "Listen")
+    }
+
+    private var controlsBox: some View {
+        Panel {
+            VStack(spacing: 12) {
+                HStack(spacing: 12) {
+                    Button("Redo", action: redo)
+                        .frame(maxWidth: .infinity)
+                    Button("Remove text", action: removeText)
+                        .frame(maxWidth: .infinity)
+                }
+                HStack(spacing: 12) {
+                    Button("Back", action: goBack)
+                        .frame(maxWidth: .infinity)
+                        .disabled(index == 0)
+                    Button("Next", action: goNext)
+                        .frame(maxWidth: .infinity)
+                        .disabled(index == sections.count - 1)
                 }
             }
-
-            Button("Send sheet", action: send)
-                .buttonStyle(.borderedProminent)
-
-            if let sendError {
-                Text(sendError)
-                    .foregroundStyle(.red)
-            }
-
-            Button("Back") {
-                showReview = false
-            }
-
-            Spacer()
+            .buttonStyle(.bordered)
+            .frame(maxWidth: .infinity)
         }
+    }
+
+    private func select(_ newIndex: Int) {
+        guard newIndex != index else { return }
+        recognizer.stop()
+        index = newIndex
     }
 
     private func redo() {
         recognizer.stop()
-        steps[index].answer = ""
+        sections[index].answer = ""
         recognizer.toggle()
     }
 
     private func removeText() {
         recognizer.stop()
-        steps[index].answer = ""
+        sections[index].answer = ""
     }
 
     private func goBack() {
-        recognizer.stop()
         guard index > 0 else { return }
+        recognizer.stop()
         index -= 1
     }
 
     private func goNext() {
+        guard index + 1 < sections.count else { return }
         recognizer.stop()
-        if index + 1 < steps.count {
-            index += 1
-        } else {
-            showReview = true
-        }
+        index += 1
     }
+}
 
-    private func send() {
-        do {
-            try SheetFile.send(sections: steps)
-            sendError = nil
-        } catch {
-            sendError = "Could not create the sheet."
-        }
+private struct Panel<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        content
+            .padding(12)
+            .frame(maxWidth: .infinity)
+            .overlay {
+                RoundedRectangle(cornerRadius: 10)
+                    .stroke(Color.primary.opacity(0.35), lineWidth: 1)
+            }
     }
 }
