@@ -12,6 +12,7 @@ struct SheetFormView: View {
         SheetSection(id: "additional", title: "Additional Notes", answer: ""),
     ]
     @State private var index = 0
+    @State private var showSummary = false
     @StateObject private var recognizer = SpeechRecognizer()
 
     private let sectionColumns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
@@ -35,6 +36,9 @@ struct SheetFormView: View {
         .onChange(of: recognizer.transcript) { newValue in
             guard recognizer.isListening else { return }
             sections[index].answer = newValue
+        }
+        .navigationDestination(isPresented: $showSummary) {
+            SheetSummaryView(sections: sections)
         }
         .onDisappear {
             recognizer.stop()
@@ -122,6 +126,9 @@ struct SheetFormView: View {
                         .frame(maxWidth: .infinity)
                         .disabled(index == sections.count - 1)
                 }
+                Button("Finish", action: finish)
+                    .buttonStyle(.borderedProminent)
+                    .frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)
             .frame(maxWidth: .infinity)
@@ -155,6 +162,34 @@ struct SheetFormView: View {
         guard index + 1 < sections.count else { return }
         recognizer.stop()
         index += 1
+    }
+
+    private func finish() {
+        recognizer.stop()
+        showSummary = true
+    }
+}
+
+private struct SheetSummaryView: View {
+    let sections: [SheetSection]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                ForEach(sections) { section in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(section.title)
+                            .font(.headline)
+                        Text(section.answer.isEmpty ? "—" : section.answer)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding()
+        }
+        .navigationTitle("Finished")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
