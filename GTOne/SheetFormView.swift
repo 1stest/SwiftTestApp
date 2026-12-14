@@ -13,9 +13,14 @@ struct SheetFormView: View {
     ]
     @State private var index = 0
     @State private var showSummary = false
+    @State private var expanded = false
+    @State private var pressedID: String?
+    @State private var clickDown = false
+    @State private var openGeneration = 0
+    @Namespace private var sectionMove
     @StateObject private var recognizer = SpeechRecognizer()
 
-    private let sectionColumns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
+    private let moveAnimation = Animation.easeInOut(duration: 0.28)
 
     var body: some View {
         VStack(spacing: 12) {
@@ -46,40 +51,90 @@ struct SheetFormView: View {
     }
 
     private var navigationPanel: some View {
-        Panel {
+        Panel(fillsVertically: expanded) {
             VStack(spacing: 10) {
                 Text("Navigation Panel")
                     .font(.headline)
                     .frame(maxWidth: .infinity)
 
-                LazyVGrid(columns: sectionColumns, spacing: 8) {
-                    ForEach(Array(sections.enumerated()), id: \.element.id) { sectionIndex, section in
-                        Button {
-                            select(sectionIndex)
-                        } label: {
-                            Text(section.title)
-                                .font(.caption)
-                                .multilineTextAlignment(.center)
-                                .lineLimit(2)
-                                .minimumScaleFactor(0.7)
-                                .frame(maxWidth: .infinity, minHeight: 48)
-                                .padding(4)
-                                .background(
-                                    sectionIndex == index ? Color.gray.opacity(0.55) : Color.gray.opacity(0.28),
-                                    in: RoundedRectangle(cornerRadius: 6)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(.primary)
-                        .accessibilityAddTraits(sectionIndex == index ? .isSelected : [])
+                ZStack {
+                    if expanded {
+                        expandedNavigation
+                    } else {
+                        sectionGrid
                     }
                 }
+                .frame(maxWidth: .infinity, maxHeight: expanded ? .infinity : nil)
             }
         }
     }
 
+    private var sectionGrid: some View {
+        VStack(spacing: 8) {
+            ForEach(0..<2, id: \.self) { row in
+                HStack(spacing: 8) {
+                    ForEach(0..<4, id: \.self) { column in
+                        sectionButton(row * 4 + column)
+                    }
+                }
+            }
+        }
+        .transition(.opacity)
+    }
+
+    private func sectionButton(_ sectionIndex: Int) -> some View {
+        let section = sections[sectionIndex]
+        return Button {
+            openSection(sectionIndex)
+        } label: {
+            Text(section.title)
+                .font(.caption)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
+                .matchedGeometryEffect(id: section.id, in: sectionMove)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background(
+                    sectionIndex == index ? Color.gray.opacity(0.55) : Color.gray.opacity(0.28),
+                    in: RoundedRectangle(cornerRadius: 6)
+                )
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.primary)
+        .scaleEffect(pressedID == section.id && clickDown ? 0.92 : 1)
+        .accessibilityAddTraits(sectionIndex == index ? .isSelected : [])
+    }
+
+    private var expandedNavigation: some View {
+        ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(Color.primary.opacity(0.35), lineWidth: 1)
+
+            Text(sections[index].title)
+                .font(.title3)
+                .multilineTextAlignment(.center)
+                .matchedGeometryEffect(id: sections[index].id, in: sectionMove)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.top, 16)
+                .padding(.horizontal, 56)
+
+            Button(action: collapse) {
+                HStack(spacing: 2) {
+                    Image(systemName: "chevron.left")
+                        .font(.caption.weight(.semibold))
+                    Text("Back")
+                        .font(.caption)
+                }
+                .padding(8)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Back")
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
     private var sectionCard: some View {
-        Panel {
+        Panel(fillsVertically: true) {
             VStack(spacing: 8) {
                 Text(sections[index].title)
                     .font(.title2)
@@ -135,10 +190,34 @@ struct SheetFormView: View {
         }
     }
 
-    private func select(_ newIndex: Int) {
-        guard newIndex != index else { return }
+    private func openSection(_ newIndex: Int) {
         recognizer.stop()
         index = newIndex
+        let id = sections[newIndex].id
+        pressedID = id
+        openGeneration += 1
+        let generation = openGeneration
+        withAnimation(.easeInOut(duration: 0.08)) {
+            clickDown = true
+        }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 90_000_000)
+            guard generation == openGeneration, !expanded else { return }
+            withAnimation(moveAnimation) {
+                clickDown = false
+                expanded = true
+            }
+        }
+    }
+
+    private func collapse() {
+        recognizer.stop()
+        openGeneration += 1
+        withAnimation(moveAnimation) {
+            expanded = false
+            clickDown = false
+            pressedID = nil
+        }
     }
 
     private func redo() {
@@ -194,12 +273,13 @@ private struct SheetSummaryView: View {
 }
 
 private struct Panel<Content: View>: View {
+    var fillsVertically = false
     @ViewBuilder var content: Content
 
     var body: some View {
         content
             .padding(12)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: fillsVertically ? .infinity : nil)
             .overlay {
                 RoundedRectangle(cornerRadius: 10)
                     .stroke(Color.primary.opacity(0.35), lineWidth: 1)
