@@ -12,19 +12,29 @@ struct SheetNote: Identifiable {
     }
 }
 
+struct SheetCheck: Identifiable {
+    let id: String
+    let title: String
+    var text: String
+}
+
 struct SheetSection: Identifiable {
     let id: String
     let title: String
     var answer: String
     var usesNotes: Bool
     var notes: [SheetNote]
+    var checks: [SheetCheck]
 
-    init(id: String, title: String, answer: String, usesNotes: Bool = false) {
+    var hasChecks: Bool { !checks.isEmpty }
+
+    init(id: String, title: String, answer: String, usesNotes: Bool = false, checkTitles: [String] = []) {
         self.id = id
         self.title = title
         self.answer = answer
         self.usesNotes = usesNotes
         notes = usesNotes ? [SheetNote(), SheetNote(), SheetNote()] : []
+        checks = checkTitles.map { SheetCheck(id: $0, title: $0, text: "") }
     }
 }
 

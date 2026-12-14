@@ -5,7 +5,18 @@ struct SheetFormView: View {
         SheetSection(id: "engine", title: "Engine", answer: "", usesNotes: true),
         SheetSection(id: "trans", title: "Trans/Running Gear", answer: "", usesNotes: true),
         SheetSection(id: "suspension", title: "Suspension & Steering", answer: "", usesNotes: true),
-        SheetSection(id: "braking", title: "Braking System", answer: ""),
+        SheetSection(
+            id: "braking",
+            title: "Braking",
+            answer: "",
+            checkTitles: [
+                "Braking System",
+                "Front Discs & Pads",
+                "Rear Discs & Pads",
+                "Hydraulics",
+                "Handbrake",
+            ]
+        ),
         SheetSection(id: "tyres", title: "Tyres", answer: ""),
         SheetSection(id: "electrical", title: "Electrical", answer: "", usesNotes: true),
         SheetSection(id: "bodywork", title: "Bodywork", answer: "", usesNotes: true),
@@ -13,6 +24,7 @@ struct SheetFormView: View {
     ]
     @State private var index = 0
     @State private var selectedNote: Int? = 0
+    @State private var selectedCheck: Int?
     @State private var noteScrollID: UUID?
     @State private var showSummary = false
     @State private var expanded = false
@@ -83,6 +95,8 @@ struct SheetFormView: View {
 
                 if expanded, sections[index].usesNotes {
                     noteList
+                } else if expanded, sections[index].hasChecks {
+                    checkList
                 } else if expanded {
                     Spacer(minLength: 0)
                 } else {
@@ -132,6 +146,29 @@ struct SheetFormView: View {
                     .disabled(selectedNote == nil)
             }
             .buttonStyle(.bordered)
+        }
+        .frame(maxHeight: .infinity)
+    }
+
+    private var checkList: some View {
+        VStack(spacing: 8) {
+            ForEach(Array(sections[index].checks.enumerated()), id: \.element.id) { offset, check in
+                Button {
+                    selectCheck(offset)
+                } label: {
+                    Text(check.title)
+                        .font(.subheadline)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(
+                            selectedCheck == offset ? Color.gray.opacity(0.55) : Color.gray.opacity(0.28),
+                            in: RoundedRectangle(cornerRadius: 8)
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+            Spacer(minLength: 0)
         }
         .frame(maxHeight: .infinity)
     }
@@ -192,6 +229,9 @@ struct SheetFormView: View {
         if sections[index].usesNotes, let selectedNote {
             return "\(sections[index].title) - Issue \(selectedNote + 1)"
         }
+        if sections[index].hasChecks, let selectedCheck, sections[index].checks.indices.contains(selectedCheck) {
+            return sections[index].checks[selectedCheck].title
+        }
         return sections[index].title
     }
 
@@ -247,7 +287,16 @@ struct SheetFormView: View {
     private func openSection(_ newIndex: Int) {
         recognizer.stop()
         index = newIndex
-        selectedNote = sections[newIndex].usesNotes ? 0 : nil
+        if sections[newIndex].usesNotes {
+            selectedNote = 0
+            selectedCheck = nil
+        } else if sections[newIndex].hasChecks {
+            selectedNote = nil
+            selectedCheck = 0
+        } else {
+            selectedNote = nil
+            selectedCheck = nil
+        }
         let id = sections[newIndex].id
         pressedID = id
         openGeneration += 1
@@ -273,6 +322,11 @@ struct SheetFormView: View {
             clickDown = false
             pressedID = nil
         }
+    }
+
+    private func selectCheck(_ checkIndex: Int) {
+        recognizer.stop()
+        selectedCheck = checkIndex
     }
 
     private func selectNote(_ noteIndex: Int) {
@@ -310,14 +364,24 @@ struct SheetFormView: View {
             guard let selectedNote, sections[index].notes.indices.contains(selectedNote) else { return "" }
             return sections[index].notes[selectedNote].text
         }
+        if sections[index].hasChecks {
+            guard let selectedCheck, sections[index].checks.indices.contains(selectedCheck) else { return "" }
+            return sections[index].checks[selectedCheck].text
+        }
         return sections[index].answer
     }
 
     private func writeCurrentText(_ text: String) {
-        if sections[index].usesNotes {
-            guard let selectedNote, sections[index].notes.indices.contains(selectedNote) else { return }
-            var section = sections[index]
+        var section = sections[index]
+        if section.usesNotes {
+            guard let selectedNote, section.notes.indices.contains(selectedNote) else { return }
             section.notes[selectedNote].text = text
+            sections[index] = section
+            return
+        }
+        if section.hasChecks {
+            guard let selectedCheck, section.checks.indices.contains(selectedCheck) else { return }
+            section.checks[selectedCheck].text = text
             sections[index] = section
             return
         }
@@ -337,16 +401,31 @@ struct SheetFormView: View {
 
     private func goBack() {
         guard index > 0 else { return }
-        recognizer.stop()
-        index -= 1
-        selectedNote = sections[index].usesNotes ? 0 : nil
+        arrive(at: index - 1)
     }
 
     private func goNext() {
         guard index + 1 < sections.count else { return }
+        arrive(at: index + 1)
+    }
+
+    private func arrive(at newIndex: Int) {
         recognizer.stop()
-        index += 1
-        selectedNote = sections[index].usesNotes ? 0 : nil
+        index = newIndex
+        if sections[newIndex].usesNotes {
+            selectedNote = 0
+            selectedCheck = nil
+            return
+        }
+        selectedNote = nil
+        selectedCheck = sections[newIndex].hasChecks ? 0 : nil
+        guard expanded else { return }
+        openGeneration += 1
+        withAnimation(moveAnimation) {
+            expanded = false
+            clickDown = false
+            pressedID = nil
+        }
     }
 
     private func finish() {
@@ -362,28 +441,60 @@ private struct SheetSummaryView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 ForEach(sections) { section in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(section.title)
-                            .font(.headline)
-                        if section.usesNotes {
-                            ForEach(Array(section.notes.enumerated()), id: \.element.id) { offset, note in
-                                Text("Issue \(offset + 1)")
-                                    .font(.subheadline)
-                                Text(note.text.isEmpty ? "—" : note.text)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                        } else {
-                            Text(section.answer.isEmpty ? "—" : section.answer)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    summaryBlock(section)
                 }
             }
             .padding()
         }
         .navigationTitle("Finished")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    @ViewBuilder
+    private func summaryBlock(_ section: SheetSection) -> some View {
+        if section.usesNotes {
+            let written = section.notes.enumerated().filter {
+                !$0.element.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+            if !written.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(section.title)
+                        .font(.headline)
+                    ForEach(written, id: \.element.id) { offset, note in
+                        Text("Issue \(offset + 1)")
+                            .font(.subheadline)
+                        Text(note.text)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } else if section.hasChecks {
+            let written = section.checks.filter {
+                !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+            if !written.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(section.title)
+                        .font(.headline)
+                    ForEach(written) { check in
+                        Text(check.title)
+                            .font(.subheadline)
+                        Text(check.text)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(section.title)
+                    .font(.headline)
+                Text(section.answer.isEmpty ? "—" : section.answer)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }
 
