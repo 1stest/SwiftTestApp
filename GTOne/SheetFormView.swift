@@ -12,7 +12,7 @@ struct SheetFormView: View {
         SheetSection(id: "additional", title: "Additional Notes", answer: "", usesNotes: true),
     ]
     @State private var index = 0
-    @State private var selectedNote: Int?
+    @State private var selectedNote: Int? = 0
     @State private var noteScrollID: UUID?
     @State private var showSummary = false
     @State private var expanded = false
@@ -102,7 +102,7 @@ struct SheetFormView: View {
                             Button {
                                 selectNote(offset)
                             } label: {
-                                Text("Note \(offset + 1)")
+                                Text("Issue \(offset + 1)")
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 12)
                                     .background(selectedNote == offset ? Color.gray.opacity(0.28) : Color.clear)
@@ -112,9 +112,11 @@ struct SheetFormView: View {
 
                             if offset < sections[index].notes.count - 1 {
                                 Divider()
+                                    .padding(.horizontal, 36)
                             }
                         }
                     }
+                    .padding(.trailing, 14)
                 }
                 .onChange(of: noteScrollID) { id in
                     guard let id else { return }
@@ -188,7 +190,7 @@ struct SheetFormView: View {
 
     private var sectionHeader: String {
         if sections[index].usesNotes, let selectedNote {
-            return "\(sections[index].title) - Note \(selectedNote + 1)"
+            return "\(sections[index].title) - Issue \(selectedNote + 1)"
         }
         return sections[index].title
     }
@@ -204,12 +206,13 @@ struct SheetFormView: View {
         Button {
             recognizer.toggle()
         } label: {
-            Circle()
-                .strokeBorder(Color.primary, lineWidth: 2)
-                .background {
-                    Circle().fill(recognizer.isListening ? Color.primary.opacity(0.18) : Color.clear)
-                }
-                .frame(width: 72, height: 72)
+            Image(systemName: "mic.fill")
+                .font(.title2)
+                .frame(width: 64, height: 64)
+                .background(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(recognizer.isListening ? Color.primary.opacity(0.22) : Color.gray.opacity(0.22))
+                )
         }
         .buttonStyle(.plain)
         .accessibilityLabel(recognizer.isListening ? "Stop" : "Listen")
@@ -244,7 +247,7 @@ struct SheetFormView: View {
     private func openSection(_ newIndex: Int) {
         recognizer.stop()
         index = newIndex
-        selectedNote = nil
+        selectedNote = sections[newIndex].usesNotes ? 0 : nil
         let id = sections[newIndex].id
         pressedID = id
         openGeneration += 1
@@ -336,7 +339,7 @@ struct SheetFormView: View {
         guard index > 0 else { return }
         recognizer.stop()
         index -= 1
-        selectedNote = nil
+        selectedNote = sections[index].usesNotes ? 0 : nil
     }
 
     private func goNext() {
@@ -364,7 +367,7 @@ private struct SheetSummaryView: View {
                             .font(.headline)
                         if section.usesNotes {
                             ForEach(Array(section.notes.enumerated()), id: \.element.id) { offset, note in
-                                Text("Note \(offset + 1)")
+                                Text("Issue \(offset + 1)")
                                     .font(.subheadline)
                                 Text(note.text.isEmpty ? "—" : note.text)
                                     .frame(maxWidth: .infinity, alignment: .leading)
