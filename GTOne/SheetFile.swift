@@ -2,10 +2,30 @@ import Foundation
 import MessageUI
 import UIKit
 
+struct SheetNote: Identifiable {
+    let id: UUID
+    var text: String
+
+    init(text: String = "") {
+        id = UUID()
+        self.text = text
+    }
+}
+
 struct SheetSection: Identifiable {
     let id: String
     let title: String
     var answer: String
+    var usesNotes: Bool
+    var notes: [SheetNote]
+
+    init(id: String, title: String, answer: String, usesNotes: Bool = false) {
+        self.id = id
+        self.title = title
+        self.answer = answer
+        self.usesNotes = usesNotes
+        notes = usesNotes ? [SheetNote(), SheetNote(), SheetNote()] : []
+    }
 }
 
 enum SheetFile {

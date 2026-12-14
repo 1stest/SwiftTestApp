@@ -2,22 +2,23 @@ import SwiftUI
 
 struct SheetFormView: View {
     @State private var sections: [SheetSection] = [
-        SheetSection(id: "engine", title: "Engine", answer: ""),
-        SheetSection(id: "trans", title: "Trans/Running Gear", answer: ""),
-        SheetSection(id: "suspension", title: "Suspension & Steering", answer: ""),
+        SheetSection(id: "engine", title: "Engine", answer: "", usesNotes: true),
+        SheetSection(id: "trans", title: "Trans/Running Gear", answer: "", usesNotes: true),
+        SheetSection(id: "suspension", title: "Suspension & Steering", answer: "", usesNotes: true),
         SheetSection(id: "braking", title: "Braking System", answer: ""),
         SheetSection(id: "tyres", title: "Tyres", answer: ""),
-        SheetSection(id: "electrical", title: "Electrical", answer: ""),
-        SheetSection(id: "bodywork", title: "Bodywork", answer: ""),
-        SheetSection(id: "additional", title: "Additional Notes", answer: ""),
+        SheetSection(id: "electrical", title: "Electrical", answer: "", usesNotes: true),
+        SheetSection(id: "bodywork", title: "Bodywork", answer: "", usesNotes: true),
+        SheetSection(id: "additional", title: "Additional Notes", answer: "", usesNotes: true),
     ]
     @State private var index = 0
+    @State private var selectedNote: Int?
+    @State private var noteScrollID: UUID?
     @State private var showSummary = false
     @State private var expanded = false
     @State private var pressedID: String?
     @State private var clickDown = false
     @State private var openGeneration = 0
-    @Namespace private var sectionMove
     @StateObject private var recognizer = SpeechRecognizer()
 
     private let moveAnimation = Animation.easeInOut(duration: 0.28)
@@ -40,7 +41,7 @@ struct SheetFormView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: recognizer.transcript) { newValue in
             guard recognizer.isListening else { return }
-            sections[index].answer = newValue
+            writeCurrentText(newValue)
         }
         .navigationDestination(isPresented: $showSummary) {
             SheetSummaryView(sections: sections)
@@ -53,20 +54,84 @@ struct SheetFormView: View {
     private var navigationPanel: some View {
         Panel(fillsVertically: expanded) {
             VStack(spacing: 10) {
-                Text("Navigation Panel")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-
                 ZStack {
+                    Text(expanded ? sections[index].title : "Navigation Panel")
+                        .font(.headline)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, expanded ? 64 : 0)
+                        .transaction { $0.animation = nil }
+
                     if expanded {
-                        expandedNavigation
-                    } else {
-                        sectionGrid
+                        HStack {
+                            Button(action: collapse) {
+                                HStack(spacing: 2) {
+                                    Image(systemName: "chevron.left")
+                                        .font(.caption.weight(.semibold))
+                                    Text("Back")
+                                        .font(.caption)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Back")
+                            Spacer()
+                        }
                     }
                 }
-                .frame(maxWidth: .infinity, maxHeight: expanded ? .infinity : nil)
+
+                if expanded, sections[index].usesNotes {
+                    noteList
+                } else if expanded {
+                    Spacer(minLength: 0)
+                } else {
+                    sectionGrid
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: expanded ? .infinity : nil)
         }
+    }
+
+    private var noteList: some View {
+        VStack(spacing: 8) {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(Array(sections[index].notes.enumerated()), id: \.element.id) { offset, note in
+                            Button {
+                                selectNote(offset)
+                            } label: {
+                                Text("Note \(offset + 1)")
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 12)
+                                    .background(selectedNote == offset ? Color.gray.opacity(0.28) : Color.clear)
+                            }
+                            .buttonStyle(.plain)
+                            .id(note.id)
+
+                            if offset < sections[index].notes.count - 1 {
+                                Divider()
+                            }
+                        }
+                    }
+                }
+                .onChange(of: noteScrollID) { id in
+                    guard let id else { return }
+                    proxy.scrollTo(id, anchor: .bottom)
+                }
+            }
+
+            HStack(spacing: 16) {
+                Button("Add", action: addNote)
+                    .buttonBorderShape(.capsule)
+                Button("Remove", action: removeSelectedNote)
+                    .buttonBorderShape(.capsule)
+                    .disabled(selectedNote == nil)
+            }
+            .buttonStyle(.bordered)
+        }
+        .frame(maxHeight: .infinity)
     }
 
     private var sectionGrid: some View {
@@ -92,7 +157,6 @@ struct SheetFormView: View {
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.7)
-                .matchedGeometryEffect(id: section.id, in: sectionMove)
                 .frame(maxWidth: .infinity, minHeight: 48)
                 .background(
                     sectionIndex == index ? Color.gray.opacity(0.55) : Color.gray.opacity(0.28),
@@ -105,48 +169,35 @@ struct SheetFormView: View {
         .accessibilityAddTraits(sectionIndex == index ? .isSelected : [])
     }
 
-    private var expandedNavigation: some View {
-        ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 8)
-                .stroke(Color.primary.opacity(0.35), lineWidth: 1)
-
-            Text(sections[index].title)
-                .font(.title3)
-                .multilineTextAlignment(.center)
-                .matchedGeometryEffect(id: sections[index].id, in: sectionMove)
-                .frame(maxWidth: .infinity, alignment: .center)
-                .padding(.top, 16)
-                .padding(.horizontal, 56)
-
-            Button(action: collapse) {
-                HStack(spacing: 2) {
-                    Image(systemName: "chevron.left")
-                        .font(.caption.weight(.semibold))
-                    Text("Back")
-                        .font(.caption)
-                }
-                .padding(8)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Back")
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
     private var sectionCard: some View {
         Panel(fillsVertically: true) {
             VStack(spacing: 8) {
-                Text(sections[index].title)
+                Text(sectionHeader)
                     .font(.title2)
+                    .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
 
-                TextEditor(text: $sections[index].answer)
+                TextEditor(text: editorText)
                     .scrollContentBackground(.hidden)
                     .padding(4)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(maxHeight: .infinity)
         }
+    }
+
+    private var sectionHeader: String {
+        if sections[index].usesNotes, let selectedNote {
+            return "\(sections[index].title) - Note \(selectedNote + 1)"
+        }
+        return sections[index].title
+    }
+
+    private var editorText: Binding<String> {
+        Binding(
+            get: { currentText() },
+            set: { writeCurrentText($0) }
+        )
     }
 
     private var recordButton: some View {
@@ -193,6 +244,7 @@ struct SheetFormView: View {
     private func openSection(_ newIndex: Int) {
         recognizer.stop()
         index = newIndex
+        selectedNote = nil
         let id = sections[newIndex].id
         pressedID = id
         openGeneration += 1
@@ -220,27 +272,78 @@ struct SheetFormView: View {
         }
     }
 
+    private func selectNote(_ noteIndex: Int) {
+        recognizer.stop()
+        selectedNote = noteIndex
+    }
+
+    private func addNote() {
+        guard sections[index].usesNotes else { return }
+        recognizer.stop()
+        var section = sections[index]
+        let note = SheetNote()
+        section.notes.append(note)
+        sections[index] = section
+        noteScrollID = note.id
+    }
+
+    private func removeSelectedNote() {
+        guard sections[index].usesNotes, let noteIndex = selectedNote else { return }
+        recognizer.stop()
+        var section = sections[index]
+        guard section.notes.indices.contains(noteIndex) else { return }
+        if noteIndex < 3 {
+            section.notes[noteIndex].text = ""
+            sections[index] = section
+            return
+        }
+        section.notes.remove(at: noteIndex)
+        sections[index] = section
+        selectedNote = min(noteIndex, section.notes.count - 1)
+    }
+
+    private func currentText() -> String {
+        if sections[index].usesNotes {
+            guard let selectedNote, sections[index].notes.indices.contains(selectedNote) else { return "" }
+            return sections[index].notes[selectedNote].text
+        }
+        return sections[index].answer
+    }
+
+    private func writeCurrentText(_ text: String) {
+        if sections[index].usesNotes {
+            guard let selectedNote, sections[index].notes.indices.contains(selectedNote) else { return }
+            var section = sections[index]
+            section.notes[selectedNote].text = text
+            sections[index] = section
+            return
+        }
+        sections[index].answer = text
+    }
+
     private func redo() {
         recognizer.stop()
-        sections[index].answer = ""
+        writeCurrentText("")
         recognizer.toggle()
     }
 
     private func removeText() {
         recognizer.stop()
-        sections[index].answer = ""
+        writeCurrentText("")
     }
 
     private func goBack() {
         guard index > 0 else { return }
         recognizer.stop()
         index -= 1
+        selectedNote = nil
     }
 
     private func goNext() {
         guard index + 1 < sections.count else { return }
         recognizer.stop()
         index += 1
+        selectedNote = sections[index].usesNotes ? 0 : nil
     }
 
     private func finish() {
@@ -259,8 +362,17 @@ private struct SheetSummaryView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(section.title)
                             .font(.headline)
-                        Text(section.answer.isEmpty ? "—" : section.answer)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if section.usesNotes {
+                            ForEach(Array(section.notes.enumerated()), id: \.element.id) { offset, note in
+                                Text("Note \(offset + 1)")
+                                    .font(.subheadline)
+                                Text(note.text.isEmpty ? "—" : note.text)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        } else {
+                            Text(section.answer.isEmpty ? "—" : section.answer)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
