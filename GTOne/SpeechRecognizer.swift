@@ -31,12 +31,37 @@ nonisolated final class SpeechAudioRequest: @unchecked Sendable {
     }
 
     /// The tap block is created here so it is not main-actor code when the audio thread calls it.
-    func installTap(on node: AVAudioNode, format: AVAudioFormat) -> Bool {
-        var failure: NSString?
-        let handler: (AVAudioPCMBuffer) -> Void = { [self] buffer in
-            append(buffer)
+    func installTap(on engine: AVAudioEngine) -> Bool {
+        let input = engine.inputNode
+        for format in [input.outputFormat(forBus: 0), input.inputFormat(forBus: 0)] {
+            let rate = format.sampleRate
+            guard rate >= 8_000, rate <= 192_000, format.channelCount > 0 else { continue }
+            input.installTap(onBus: 0, bufferSize: 1024, format: format) { [self] buffer, _ in
+                append(buffer)
+            }
+            return true
         }
-        return GTInstallMicrophoneTap(node, format, handler, &failure)
+        return false
+    }
+}
+
+/// Forwards speech results onto the main actor without capturing the recognizer in a sendable callback.
+private nonisolated final class RecognitionForwarder: @unchecked Sendable {
+    nonisolated(unsafe) weak var owner: SpeechRecognizer?
+    let session: Int
+
+    init(owner: SpeechRecognizer, session: Int) {
+        self.owner = owner
+        self.session = session
+    }
+
+    func deliver(text: String?, finished: Bool, failed: Bool) {
+        let owner = owner
+        let session = session
+        Task { @MainActor in
+            guard let owner, owner.sessionID == session else { return }
+            owner.applyRecognition(text: text, finished: finished, failed: failed)
+        }
     }
 }
 
@@ -71,13 +96,7 @@ final class SpeechRecognizer: ObservableObject {
     private var tapInstalled = false
     private var isStarting = false
     private var userStopped = false
-    private var sessionID = 0
-
-    private enum TapConnection {
-        case ready
-        case invalidFormat
-        case tapFailed
-    }
+    fileprivate var sessionID = 0
 
     func toggle() {
         if isListening {
@@ -100,6 +119,17 @@ final class SpeechRecognizer: ObservableObject {
         recognitionTask = nil
         isListening = false
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    fileprivate func applyRecognition(text: String?, finished: Bool, failed: Bool) {
+        if let text, !text.isEmpty {
+            transcript = text
+        }
+        guard finished, isListening else { return }
+        if failed, !userStopped {
+            errorMessage = "Speech recognition stopped."
+        }
+        stop()
     }
 
     private func start() async {
@@ -135,13 +165,17 @@ final class SpeechRecognizer: ObservableObject {
             return
         }
 
-        if let message = prepareMicrophone() {
-            guard activeSession == sessionID else { return }
-            errorMessage = message
+        if prepareMicrophone() == false {
+            if activeSession == sessionID {
+                errorMessage = "Could not start the microphone."
+            }
             stop()
             return
         }
-        guard activeSession == sessionID, let audioRequest else { return }
+        guard activeSession == sessionID, let audioRequest else {
+            stop()
+            return
+        }
 
         audioEngine.prepare()
         do {
@@ -151,20 +185,17 @@ final class SpeechRecognizer: ObservableObject {
             stop()
             return
         }
-        guard activeSession == sessionID else { return }
-
-        transcript = ""
-        nonisolated(unsafe) let recognizerForTask = recognizer
-        nonisolated(unsafe) let requestForTask = audioRequest.request
-        guard let task = Self.startRecognition(recognizer: recognizerForTask, request: requestForTask, onUpdate: { [weak self] text, finished, failed in
-            Task { @MainActor in
-                guard let self, self.sessionID == activeSession else { return }
-                self.applyRecognition(text: text, finished: finished, failed: failed)
-            }
-        }) else {
-            errorMessage = "On-device speech recognition is not available on this device."
+        guard activeSession == sessionID else {
             stop()
             return
+        }
+
+        transcript = ""
+        let forwarder = RecognitionForwarder(owner: self, session: activeSession)
+        nonisolated(unsafe) let recognizerForTask = recognizer
+        nonisolated(unsafe) let requestForTask = audioRequest.request
+        let task = Self.startRecognition(recognizer: recognizerForTask, request: requestForTask) { text, finished, failed in
+            forwarder.deliver(text: text, finished: finished, failed: failed)
         }
         guard activeSession == sessionID else {
             task.cancel()
@@ -175,25 +206,18 @@ final class SpeechRecognizer: ObservableObject {
         isListening = true
     }
 
-    private func prepareMicrophone() -> String? {
+    private func prepareMicrophone() -> Bool {
         let modes: [AVAudioSession.Mode] = [.measurement, .default]
-        var lastError = "Could not start the microphone."
         for mode in modes {
             guard activateSession(mode) else { continue }
-            audioEngine.reset()
-            switch connectTap() {
-            case .ready:
-                return nil
-            case .invalidFormat:
-                lastError = "No microphone is available."
-            case .tapFailed:
-                lastError = "Could not start the microphone."
+            if connectTap() {
+                return true
             }
             removeTap()
             audioRequest?.endAudio()
             audioRequest = nil
         }
-        return lastError
+        return false
     }
 
     private func activateSession(_ mode: AVAudioSession.Mode) -> Bool {
@@ -207,79 +231,37 @@ final class SpeechRecognizer: ObservableObject {
         }
     }
 
-    private func connectTap() -> TapConnection {
+    private func connectTap() -> Bool {
         nonisolated(unsafe) let engine = audioEngine
-        var failure: NSString?
-        guard let inputNode = GTAudioInputNode(engine, &failure) else {
-            return .invalidFormat
-        }
-
-        let formats = candidateFormats(for: inputNode)
-        guard !formats.isEmpty else { return .invalidFormat }
-
         let audioRequest = SpeechAudioRequest()
-        for format in formats {
-            nonisolated(unsafe) let tapNode: AVAudioNode = inputNode
-            nonisolated(unsafe) let tapFormat = format
-            if audioRequest.installTap(on: tapNode, format: tapFormat) {
-                self.audioRequest = audioRequest
-                tapInstalled = true
-                return .ready
-            }
-            GTRemoveMicrophoneTap(engine)
+        guard audioRequest.installTap(on: engine) else {
+            audioRequest.endAudio()
+            return false
         }
-        audioRequest.endAudio()
-        return .tapFailed
-    }
-
-    private func candidateFormats(for inputNode: AVAudioInputNode) -> [AVAudioFormat] {
-        var formats: [AVAudioFormat] = []
-        for format in [inputNode.outputFormat(forBus: 0), inputNode.inputFormat(forBus: 0)] {
-            let rate = format.sampleRate
-            guard rate >= 8_000, rate <= 192_000, format.channelCount > 0 else { continue }
-            let alreadyListed = formats.contains { existing in
-                existing.sampleRate == rate && existing.channelCount == format.channelCount
-            }
-            if !alreadyListed {
-                formats.append(format)
-            }
-        }
-        return formats
+        self.audioRequest = audioRequest
+        tapInstalled = true
+        return true
     }
 
     private func removeTap() {
         guard tapInstalled else { return }
-        nonisolated(unsafe) let engine = audioEngine
-        GTRemoveMicrophoneTap(engine)
+        audioEngine.inputNode.removeTap(onBus: 0)
         tapInstalled = false
-    }
-
-    private func applyRecognition(text: String?, finished: Bool, failed: Bool) {
-        if let text, !text.isEmpty {
-            transcript = text
-        }
-        guard finished, isListening else { return }
-        if failed, !userStopped {
-            errorMessage = "Speech recognition stopped."
-        }
-        stop()
     }
 
     /// The result block is created off the main actor. It only forwards text back onto the main actor.
     nonisolated private static func startRecognition(
         recognizer: SFSpeechRecognizer,
         request: SFSpeechAudioBufferRecognitionRequest,
-        session: Int,
-        owner: SpeechRecognizer
-    ) -> SFSpeechRecognitionTask? {
-        var failure: NSString?
-        let task = GTStartRecognition(recognizer, request, { text, finished, failed in
-            Task { @MainActor in
-                guard owner.sessionID == session else { return }
-                owner.applyRecognition(text: text, finished: finished, failed: failed)
-            }
-        }, &failure)
-        return task
+        onUpdate: @escaping @Sendable (String?, Bool, Bool) -> Void
+    ) -> SFSpeechRecognitionTask {
+        recognizer.recognitionTask(with: request) { result, error in
+            onUpdate(
+                result?.bestTranscription.formattedString,
+                (result?.isFinal ?? false) || error != nil,
+                error != nil
+            )
+        }
     }
 
     nonisolated private func requestSpeechAuthorization() async -> Bool {
