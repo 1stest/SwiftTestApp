@@ -18,7 +18,12 @@ struct SheetFormView: View {
                 "Handbrake",
             ]
         ),
-        SheetSection(id: "tyres", title: "Tyres", answer: ""),
+        SheetSection(
+            id: "tyres",
+            title: "Tyres",
+            answer: "",
+            tyrePositions: ["N/S/F", "O/S/F", "N/S/R", "O/S/R"]
+        ),
         SheetSection(id: "electrical", title: "Electrical", answer: "", usesNotes: true),
         SheetSection(id: "bodywork", title: "Bodywork", answer: "", usesNotes: true),
         SheetSection(id: "additional", title: "Additional Notes", answer: "", usesNotes: true),
@@ -26,6 +31,8 @@ struct SheetFormView: View {
     @State private var index = 0
     @State private var selectedNote: Int? = 0
     @State private var selectedCheck: Int?
+    @State private var selectedTyre: Int?
+    @State private var selectedTyreField: Int?
     @State private var noteScrollID: UUID?
     @State private var showSummary = false
     @State private var expanded = false
@@ -34,6 +41,7 @@ struct SheetFormView: View {
     @State private var openGeneration = 0
     @State private var keyboardOverlap: CGFloat = 0
     @FocusState private var editorFocused: Bool
+    @FocusState private var focusedTyreCell: String?
     @StateObject private var recognizer = SpeechRecognizer()
 
     private let moveAnimation = Animation.easeInOut(duration: 0.28)
@@ -139,6 +147,8 @@ struct SheetFormView: View {
                     noteList
                 } else if expanded, sections[index].hasChecks {
                     checkList
+                } else if expanded, sections[index].hasTyres {
+                    tyreList
                 } else if expanded {
                     Spacer(minLength: 0)
                 } else {
@@ -215,6 +225,29 @@ struct SheetFormView: View {
         .frame(maxHeight: .infinity)
     }
 
+    private var tyreList: some View {
+        VStack(spacing: 8) {
+            ForEach(Array(sections[index].tyres.enumerated()), id: \.element.id) { offset, tyre in
+                Button {
+                    selectTyre(offset)
+                } label: {
+                    Text(tyre.title)
+                        .font(.subheadline)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(
+                            selectedTyre == offset ? Color.gray.opacity(0.55) : Color.gray.opacity(0.28),
+                            in: RoundedRectangle(cornerRadius: 8)
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(maxHeight: .infinity)
+    }
+
     private var sectionGrid: some View {
         VStack(spacing: 8) {
             ForEach(0..<2, id: \.self) { row in
@@ -258,12 +291,16 @@ struct SheetFormView: View {
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
 
-                TextEditor(text: editorText)
-                    .focused($editorFocused)
-                    .scrollDismissesKeyboard(.never)
-                    .scrollContentBackground(.hidden)
-                    .padding(4)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if sections[index].hasTyres {
+                    tyreTable
+                } else {
+                    TextEditor(text: editorText)
+                        .focused($editorFocused)
+                        .scrollDismissesKeyboard(.never)
+                        .scrollContentBackground(.hidden)
+                        .padding(4)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             }
             .frame(maxHeight: .infinity)
         }
@@ -276,6 +313,9 @@ struct SheetFormView: View {
         if sections[index].hasChecks, let selectedCheck, sections[index].checks.indices.contains(selectedCheck) {
             return sections[index].checks[selectedCheck].title
         }
+        if sections[index].hasTyres, let selectedTyre, sections[index].tyres.indices.contains(selectedTyre) {
+            return "Tyre - \(sections[index].tyres[selectedTyre].title)"
+        }
         return sections[index].title
     }
 
@@ -283,6 +323,118 @@ struct SheetFormView: View {
         Binding(
             get: { currentText() },
             set: { writeCurrentText($0) }
+        )
+    }
+
+    private var tyreTable: some View {
+        GeometryReader { proxy in
+            let labelWidth = proxy.size.width / 3
+            let valueWidth = proxy.size.width - labelWidth
+            let cells = selectedTyreCells
+            ScrollView {
+                VStack(spacing: 0) {
+                    HStack(alignment: .top, spacing: 0) {
+                        tyreLabel(width: labelWidth, showsDivider: true) {
+                            Text(" ")
+                        }
+                        tyreValue(width: valueWidth, showsDivider: true) {
+                            Text("Tyre")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity, alignment: .center)
+                        }
+                    }
+                    ForEach(Array(cells.enumerated()), id: \.element.id) { offset, cell in
+                        HStack(alignment: .top, spacing: 0) {
+                            tyreLabel(width: labelWidth, showsDivider: offset < cells.count - 1) {
+                                Text(cell.label)
+                                    .font(.subheadline)
+                                    .multilineTextAlignment(.leading)
+                                    .lineLimit(2)
+                                    .minimumScaleFactor(0.8)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            tyreValue(width: valueWidth, showsDivider: offset < cells.count - 1) {
+                                TextField("", text: tyreCellText(field: offset), axis: .vertical)
+                                    .font(.subheadline)
+                                    .lineLimit(1...3)
+                                    .focused($focusedTyreCell, equals: cell.id)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .background(selectedTyreField == offset ? Color.gray.opacity(0.18) : Color.clear)
+                            .contentShape(Rectangle())
+                            .simultaneousGesture(TapGesture().onEnded {
+                                selectTyreField(offset, cellID: cell.id)
+                            })
+                        }
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10)
+                        .stroke(Color.primary.opacity(0.35), lineWidth: 1)
+                }
+            }
+        }
+        .onChange(of: focusedTyreCell) { cellID in
+            guard let cellID, let selectedTyre, sections[index].tyres.indices.contains(selectedTyre),
+                  let field = sections[index].tyres[selectedTyre].cells.firstIndex(where: { $0.id == cellID })
+            else { return }
+            selectedTyreField = field
+        }
+    }
+
+    private var selectedTyreCells: [TyreCell] {
+        guard let selectedTyre, sections[index].tyres.indices.contains(selectedTyre) else { return [] }
+        return sections[index].tyres[selectedTyre].cells
+    }
+
+    private func tyreLabel<Content: View>(width: CGFloat, showsDivider: Bool, @ViewBuilder content: () -> Content) -> some View {
+        content()
+            .padding(.horizontal, 8)
+            .padding(.vertical, 8)
+            .frame(width: width, alignment: .leading)
+            .frame(minHeight: 40)
+            .overlay(alignment: .trailing) {
+                Rectangle()
+                    .fill(Color.primary.opacity(0.25))
+                    .frame(width: 1)
+            }
+            .overlay(alignment: .bottom) {
+                if showsDivider {
+                    Rectangle()
+                        .fill(Color.primary.opacity(0.25))
+                        .frame(height: 1)
+                }
+            }
+    }
+
+    private func tyreValue<Content: View>(width: CGFloat, showsDivider: Bool, @ViewBuilder content: () -> Content) -> some View {
+        content()
+            .padding(.horizontal, 8)
+            .padding(.vertical, 8)
+            .frame(width: width, alignment: .leading)
+            .frame(minHeight: 40)
+            .overlay(alignment: .bottom) {
+                if showsDivider {
+                    Rectangle()
+                        .fill(Color.primary.opacity(0.25))
+                        .frame(height: 1)
+                }
+            }
+    }
+
+    private func tyreCellText(field: Int) -> Binding<String> {
+        Binding(
+            get: {
+                guard let selectedTyre, sections[index].tyres.indices.contains(selectedTyre),
+                      sections[index].tyres[selectedTyre].cells.indices.contains(field) else { return "" }
+                return sections[index].tyres[selectedTyre].cells[field].text
+            },
+            set: { newValue in
+                guard let selectedTyre, sections[index].tyres.indices.contains(selectedTyre),
+                      sections[index].tyres[selectedTyre].cells.indices.contains(field) else { return }
+                sections[index].tyres[selectedTyre].cells[field].text = newValue
+            }
         )
     }
 
@@ -335,6 +487,7 @@ struct SheetFormView: View {
 
     private func dismissKeyboard() {
         editorFocused = false
+        focusedTyreCell = nil
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
@@ -366,12 +519,23 @@ struct SheetFormView: View {
         if sections[newIndex].usesNotes {
             selectedNote = 0
             selectedCheck = nil
+            selectedTyre = nil
+            selectedTyreField = nil
         } else if sections[newIndex].hasChecks {
             selectedNote = nil
             selectedCheck = 0
+            selectedTyre = nil
+            selectedTyreField = nil
+        } else if sections[newIndex].hasTyres {
+            selectedNote = nil
+            selectedCheck = nil
+            selectedTyre = 0
+            selectedTyreField = 0
         } else {
             selectedNote = nil
             selectedCheck = nil
+            selectedTyre = nil
+            selectedTyreField = nil
         }
         let id = sections[newIndex].id
         pressedID = id
@@ -403,6 +567,18 @@ struct SheetFormView: View {
     private func selectCheck(_ checkIndex: Int) {
         recognizer.stop()
         selectedCheck = checkIndex
+    }
+
+    private func selectTyre(_ tyreIndex: Int) {
+        recognizer.stop()
+        focusedTyreCell = nil
+        selectedTyre = tyreIndex
+        selectedTyreField = 0
+    }
+
+    private func selectTyreField(_ fieldIndex: Int, cellID: String) {
+        selectedTyreField = fieldIndex
+        focusedTyreCell = cellID
     }
 
     private func selectNote(_ noteIndex: Int) {
@@ -444,6 +620,12 @@ struct SheetFormView: View {
             guard let selectedCheck, sections[index].checks.indices.contains(selectedCheck) else { return "" }
             return sections[index].checks[selectedCheck].text
         }
+        if sections[index].hasTyres {
+            guard let selectedTyre, sections[index].tyres.indices.contains(selectedTyre) else { return "" }
+            let field = selectedTyreField ?? 0
+            guard sections[index].tyres[selectedTyre].cells.indices.contains(field) else { return "" }
+            return sections[index].tyres[selectedTyre].cells[field].text
+        }
         return sections[index].answer
     }
 
@@ -458,6 +640,14 @@ struct SheetFormView: View {
         if section.hasChecks {
             guard let selectedCheck, section.checks.indices.contains(selectedCheck) else { return }
             section.checks[selectedCheck].text = text
+            sections[index] = section
+            return
+        }
+        if section.hasTyres {
+            guard let selectedTyre, section.tyres.indices.contains(selectedTyre) else { return }
+            let field = selectedTyreField ?? 0
+            guard section.tyres[selectedTyre].cells.indices.contains(field) else { return }
+            section.tyres[selectedTyre].cells[field].text = text
             sections[index] = section
             return
         }
@@ -491,10 +681,22 @@ struct SheetFormView: View {
         if sections[newIndex].usesNotes {
             selectedNote = 0
             selectedCheck = nil
+            selectedTyre = nil
+            selectedTyreField = nil
             return
         }
         selectedNote = nil
-        selectedCheck = sections[newIndex].hasChecks ? 0 : nil
+        selectedTyre = nil
+        selectedTyreField = nil
+        if sections[newIndex].hasChecks {
+            selectedCheck = 0
+        } else if sections[newIndex].hasTyres {
+            selectedTyre = 0
+            selectedTyreField = 0
+            selectedCheck = nil
+        } else {
+            selectedCheck = nil
+        }
         guard expanded else { return }
         openGeneration += 1
         withAnimation(moveAnimation) {
@@ -558,6 +760,34 @@ private struct SheetSummaryView: View {
                             .font(.subheadline)
                         Text(check.text)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } else if section.hasTyres {
+            let hasText = section.tyres.contains { position in
+                position.cells.contains {
+                    !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                }
+            }
+            if hasText {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(section.title)
+                        .font(.headline)
+                    ForEach(section.tyres) { position in
+                        let cells = position.cells.filter {
+                            !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        }
+                        if !cells.isEmpty {
+                            Text("Tyre - \(position.title)")
+                                .font(.subheadline.weight(.semibold))
+                            ForEach(cells) { cell in
+                                Text(cell.label)
+                                    .font(.subheadline)
+                                Text(cell.text)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

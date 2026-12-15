@@ -18,6 +18,28 @@ struct SheetCheck: Identifiable {
     var text: String
 }
 
+struct TyreCell: Identifiable {
+    let id: String
+    let label: String
+    var text: String
+}
+
+struct TyrePosition: Identifiable {
+    static let fieldLabels = ["In", "Mid", "Out", "Date", "Make / Size & Speed-Rating", "Report"]
+
+    let id: String
+    let title: String
+    var cells: [TyreCell]
+
+    init(title: String) {
+        id = title
+        self.title = title
+        cells = Self.fieldLabels.map { label in
+            TyreCell(id: "\(title)-\(label)", label: label, text: "")
+        }
+    }
+}
+
 struct SheetSection: Identifiable {
     let id: String
     let title: String
@@ -25,16 +47,26 @@ struct SheetSection: Identifiable {
     var usesNotes: Bool
     var notes: [SheetNote]
     var checks: [SheetCheck]
+    var tyres: [TyrePosition]
 
     var hasChecks: Bool { !checks.isEmpty }
+    var hasTyres: Bool { !tyres.isEmpty }
 
-    init(id: String, title: String, answer: String, usesNotes: Bool = false, checkTitles: [String] = []) {
+    init(
+        id: String,
+        title: String,
+        answer: String,
+        usesNotes: Bool = false,
+        checkTitles: [String] = [],
+        tyrePositions: [String] = []
+    ) {
         self.id = id
         self.title = title
         self.answer = answer
         self.usesNotes = usesNotes
         notes = usesNotes ? [SheetNote(), SheetNote(), SheetNote()] : []
         checks = checkTitles.map { SheetCheck(id: $0, title: $0, text: "") }
+        tyres = tyrePositions.map(TyrePosition.init)
     }
 }
 
