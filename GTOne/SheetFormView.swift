@@ -33,6 +33,7 @@ struct SheetFormView: View {
     @State private var selectedCheck: Int?
     @State private var selectedTyre: Int?
     @State private var selectedTyreField: Int?
+    @State private var tyreConfirmed = false
     @State private var noteScrollID: UUID?
     @State private var showSummary = false
     @State private var expanded = false
@@ -50,9 +51,13 @@ struct SheetFormView: View {
         keyboardOverlap > 0 || recognizer.isListening
     }
 
+    private var navigationCollapsed: Bool {
+        inputActive || tyreConfirmed
+    }
+
     var body: some View {
         VStack(spacing: 12) {
-            if inputActive {
+            if navigationCollapsed {
                 navigationTab
             } else {
                 navigationPanel
@@ -69,7 +74,7 @@ struct SheetFormView: View {
         }
         .padding()
         .padding(.bottom, keyboardOverlap)
-        .animation(moveAnimation, value: inputActive)
+        .animation(moveAnimation, value: navigationCollapsed)
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .navigationTitle("Fill out sheet")
         .navigationBarTitleDisplayMode(.inline)
@@ -123,7 +128,7 @@ struct SheetFormView: View {
                         .lineLimit(2)
                         .minimumScaleFactor(0.8)
                         .frame(maxWidth: .infinity)
-                        .padding(.horizontal, expanded ? 64 : 0)
+                        .padding(.horizontal, expanded ? 84 : 0)
                         .transaction { $0.animation = nil }
 
                     if expanded {
@@ -139,6 +144,11 @@ struct SheetFormView: View {
                             .buttonStyle(.plain)
                             .accessibilityLabel("Back")
                             Spacer()
+                            if sections[index].hasTyres {
+                                Button("Confirm", action: confirmTyreTable)
+                                    .font(.caption.weight(.semibold))
+                                    .buttonStyle(.plain)
+                            }
                         }
                     }
                 }
@@ -331,47 +341,13 @@ struct SheetFormView: View {
             let labelWidth = proxy.size.width / 3
             let valueWidth = proxy.size.width - labelWidth
             let cells = selectedTyreCells
-            ScrollView {
-                VStack(spacing: 0) {
-                    HStack(alignment: .top, spacing: 0) {
-                        tyreLabel(width: labelWidth, showsDivider: true) {
-                            Text(" ")
-                        }
-                        tyreValue(width: valueWidth, showsDivider: true) {
-                            Text("Tyre")
-                                .font(.subheadline.weight(.semibold))
-                                .frame(maxWidth: .infinity, alignment: .center)
-                        }
-                    }
-                    ForEach(Array(cells.enumerated()), id: \.element.id) { offset, cell in
-                        HStack(alignment: .top, spacing: 0) {
-                            tyreLabel(width: labelWidth, showsDivider: offset < cells.count - 1) {
-                                Text(cell.label)
-                                    .font(.subheadline)
-                                    .multilineTextAlignment(.leading)
-                                    .lineLimit(2)
-                                    .minimumScaleFactor(0.8)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                            tyreValue(width: valueWidth, showsDivider: offset < cells.count - 1) {
-                                TextField("", text: tyreCellText(field: offset), axis: .vertical)
-                                    .font(.subheadline)
-                                    .lineLimit(1...3)
-                                    .focused($focusedTyreCell, equals: cell.id)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                            .background(selectedTyreField == offset ? Color.gray.opacity(0.18) : Color.clear)
-                            .contentShape(Rectangle())
-                            .simultaneousGesture(TapGesture().onEnded {
-                                selectTyreField(offset, cellID: cell.id)
-                            })
-                        }
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 10)
-                        .stroke(Color.primary.opacity(0.35), lineWidth: 1)
+            let rows = tyreRows(cells: cells, labelWidth: labelWidth, valueWidth: valueWidth)
+            Group {
+                if tyreConfirmed {
+                    rows
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                } else {
+                    ScrollView { rows }
                 }
             }
         }
@@ -383,44 +359,83 @@ struct SheetFormView: View {
         }
     }
 
+    private func tyreRows(cells: [TyreCell], labelWidth: CGFloat, valueWidth: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            tyreRow(showsDivider: true, labelWidth: labelWidth, valueWidth: valueWidth) {
+                Text(" ")
+            } value: {
+                Text("Tyre")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, alignment: .center)
+            }
+            ForEach(Array(cells.enumerated()), id: \.element.id) { offset, cell in
+                tyreRow(showsDivider: offset < cells.count - 1, labelWidth: labelWidth, valueWidth: valueWidth) {
+                    Text(cell.label)
+                        .font(.subheadline)
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } value: {
+                    TextField("", text: tyreCellText(field: offset), axis: .vertical)
+                        .font(.subheadline)
+                        .lineLimit(1...3)
+                        .focused($focusedTyreCell, equals: cell.id)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .background(selectedTyreField == offset ? Color.gray.opacity(0.18) : Color.clear)
+                .contentShape(Rectangle())
+                .simultaneousGesture(TapGesture().onEnded {
+                    selectTyreField(offset, cellID: cell.id)
+                })
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay {
+            RoundedRectangle(cornerRadius: 10)
+                .stroke(Color.primary.opacity(0.35), lineWidth: 1)
+        }
+    }
+
+    private func tyreRow<Label: View, Value: View>(
+        showsDivider: Bool,
+        labelWidth: CGFloat,
+        valueWidth: CGFloat,
+        @ViewBuilder label: () -> Label,
+        @ViewBuilder value: () -> Value
+    ) -> some View {
+        HStack(alignment: .top, spacing: 0) {
+            label()
+                .padding(.horizontal, 8)
+                .padding(.vertical, 8)
+                .frame(minHeight: 40, alignment: .topLeading)
+                .frame(width: labelWidth, alignment: .topLeading)
+                .frame(maxHeight: .infinity, alignment: .topLeading)
+            value()
+                .padding(.horizontal, 8)
+                .padding(.vertical, 8)
+                .frame(minHeight: 40, alignment: .topLeading)
+                .frame(width: valueWidth, alignment: .topLeading)
+                .frame(maxHeight: .infinity, alignment: .topLeading)
+                .overlay(alignment: .leading) {
+                    Rectangle()
+                        .fill(Color.primary.opacity(0.25))
+                        .frame(width: 1)
+                }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .overlay(alignment: .bottom) {
+            if showsDivider {
+                Rectangle()
+                    .fill(Color.primary.opacity(0.25))
+                    .frame(height: 1)
+            }
+        }
+    }
+
     private var selectedTyreCells: [TyreCell] {
         guard let selectedTyre, sections[index].tyres.indices.contains(selectedTyre) else { return [] }
         return sections[index].tyres[selectedTyre].cells
-    }
-
-    private func tyreLabel<Content: View>(width: CGFloat, showsDivider: Bool, @ViewBuilder content: () -> Content) -> some View {
-        content()
-            .padding(.horizontal, 8)
-            .padding(.vertical, 8)
-            .frame(width: width, alignment: .leading)
-            .frame(minHeight: 40)
-            .overlay(alignment: .trailing) {
-                Rectangle()
-                    .fill(Color.primary.opacity(0.25))
-                    .frame(width: 1)
-            }
-            .overlay(alignment: .bottom) {
-                if showsDivider {
-                    Rectangle()
-                        .fill(Color.primary.opacity(0.25))
-                        .frame(height: 1)
-                }
-            }
-    }
-
-    private func tyreValue<Content: View>(width: CGFloat, showsDivider: Bool, @ViewBuilder content: () -> Content) -> some View {
-        content()
-            .padding(.horizontal, 8)
-            .padding(.vertical, 8)
-            .frame(width: width, alignment: .leading)
-            .frame(minHeight: 40)
-            .overlay(alignment: .bottom) {
-                if showsDivider {
-                    Rectangle()
-                        .fill(Color.primary.opacity(0.25))
-                        .frame(height: 1)
-                }
-            }
     }
 
     private func tyreCellText(field: Int) -> Binding<String> {
@@ -481,8 +496,17 @@ struct SheetFormView: View {
     }
 
     private func endInput() {
+        tyreConfirmed = false
         dismissKeyboard()
         recognizer.stop()
+    }
+
+    private func confirmTyreTable() {
+        dismissKeyboard()
+        recognizer.stop()
+        withAnimation(moveAnimation) {
+            tyreConfirmed = true
+        }
     }
 
     private func dismissKeyboard() {
@@ -515,6 +539,7 @@ struct SheetFormView: View {
 
     private func openSection(_ newIndex: Int) {
         recognizer.stop()
+        tyreConfirmed = false
         index = newIndex
         if sections[newIndex].usesNotes {
             selectedNote = 0
@@ -556,6 +581,7 @@ struct SheetFormView: View {
 
     private func collapse() {
         recognizer.stop()
+        tyreConfirmed = false
         openGeneration += 1
         withAnimation(moveAnimation) {
             expanded = false
@@ -677,6 +703,7 @@ struct SheetFormView: View {
 
     private func arrive(at newIndex: Int) {
         recognizer.stop()
+        tyreConfirmed = false
         index = newIndex
         if sections[newIndex].usesNotes {
             selectedNote = 0
