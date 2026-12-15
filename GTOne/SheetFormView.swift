@@ -322,7 +322,7 @@ struct SheetFormView: View {
                         .scrollDismissesKeyboard(.never)
                         .scrollContentBackground(.hidden)
                         .padding(4)
-                        .frame(minHeight: 0, maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                 }
             }
             .frame(maxHeight: .infinity)
@@ -834,8 +834,8 @@ private struct Panel<Content: View>: View {
         content
             .padding(12)
             .frame(
-                minHeight: fillsVertically ? 0 : nil,
                 maxWidth: .infinity,
+                minHeight: fillsVertically ? 0 : nil,
                 maxHeight: fillsVertically ? .infinity : nil
             )
             .overlay {
