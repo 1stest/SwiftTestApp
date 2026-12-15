@@ -40,19 +40,18 @@ struct SheetFormView: View {
     @State private var pressedID: String?
     @State private var clickDown = false
     @State private var openGeneration = 0
-    @State private var keyboardOverlap: CGFloat = 0
     @FocusState private var editorFocused: Bool
     @FocusState private var focusedTyreCell: String?
     @StateObject private var recognizer = SpeechRecognizer()
 
     private let moveAnimation = Animation.easeInOut(duration: 0.28)
 
-    private var inputActive: Bool {
-        keyboardOverlap > 0 || recognizer.isListening
+    private var isTyping: Bool {
+        editorFocused || focusedTyreCell != nil
     }
 
     private var navigationCollapsed: Bool {
-        inputActive || tyreConfirmed
+        isTyping || recognizer.isListening || tyreConfirmed
     }
 
     var body: some View {
@@ -63,19 +62,37 @@ struct SheetFormView: View {
                 navigationPanel
             }
             sectionCard
-            recordButton
+            if focusedTyreCell == nil, recognizer.isListening || !isTyping {
+                recordButton
+            }
             if let errorMessage = recognizer.errorMessage {
                 Text(errorMessage)
                     .font(.footnote)
                     .foregroundStyle(.red)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            controlsBox
+            if focusedTyreCell == nil {
+                controlsBox
+            }
         }
         .padding()
-        .padding(.bottom, keyboardOverlap)
         .animation(moveAnimation, value: navigationCollapsed)
-        .ignoresSafeArea(.keyboard, edges: .bottom)
+        .animation(moveAnimation, value: isTyping)
+        .animation(moveAnimation, value: focusedTyreCell)
+        .background {
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture(perform: dismissKeyboard)
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button(action: dismissKeyboard) {
+                    Image(systemName: "keyboard.chevron.compact.down")
+                }
+                .accessibilityLabel("Hide keyboard")
+            }
+        }
         .navigationTitle("Fill out sheet")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: recognizer.transcript) { newValue in
@@ -86,12 +103,6 @@ struct SheetFormView: View {
             if listening {
                 dismissKeyboard()
             }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
-            updateKeyboard(note)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { note in
-            updateKeyboard(note)
         }
         .navigationDestination(isPresented: $showSummary) {
             SheetSummaryView(sections: sections)
@@ -300,6 +311,8 @@ struct SheetFormView: View {
                     .font(.title2)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: dismissKeyboard)
 
                 if sections[index].hasTyres {
                     tyreTable
@@ -309,7 +322,7 @@ struct SheetFormView: View {
                         .scrollDismissesKeyboard(.never)
                         .scrollContentBackground(.hidden)
                         .padding(4)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(minHeight: 0, maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
             .frame(maxHeight: .infinity)
@@ -455,7 +468,11 @@ struct SheetFormView: View {
 
     private var recordButton: some View {
         Button {
-            recognizer.toggle()
+            if recognizer.isListening {
+                recognizer.stop()
+            } else {
+                recognizer.start(base: currentText())
+            }
         } label: {
             Image(systemName: "mic.fill")
                 .font(.title2)
@@ -513,28 +530,6 @@ struct SheetFormView: View {
         editorFocused = false
         focusedTyreCell = nil
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-    }
-
-    private func updateKeyboard(_ notification: Notification) {
-        let duration = notification.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25
-        let height: CGFloat
-        if notification.name == UIResponder.keyboardWillHideNotification {
-            height = 0
-        } else if let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect {
-            let window = UIApplication.shared.connectedScenes
-                .compactMap { $0 as? UIWindowScene }
-                .flatMap(\.windows)
-                .first(where: \.isKeyWindow)
-            let screenHeight = window?.bounds.height ?? 0
-            let homeInset = window?.safeAreaInsets.bottom ?? 0
-            let covered = screenHeight - frame.origin.y
-            height = max(0, covered - homeInset)
-        } else {
-            height = keyboardOverlap
-        }
-        withAnimation(.easeInOut(duration: duration)) {
-            keyboardOverlap = height
-        }
     }
 
     private func openSection(_ newIndex: Int) {
@@ -683,7 +678,7 @@ struct SheetFormView: View {
     private func redo() {
         recognizer.stop()
         writeCurrentText("")
-        recognizer.toggle()
+        recognizer.start(base: "")
     }
 
     private func removeText() {
@@ -838,7 +833,11 @@ private struct Panel<Content: View>: View {
     var body: some View {
         content
             .padding(12)
-            .frame(maxWidth: .infinity, maxHeight: fillsVertically ? .infinity : nil)
+            .frame(
+                minHeight: fillsVertically ? 0 : nil,
+                maxWidth: .infinity,
+                maxHeight: fillsVertically ? .infinity : nil
+            )
             .overlay {
                 RoundedRectangle(cornerRadius: 10)
                     .stroke(Color.primary.opacity(0.35), lineWidth: 1)
