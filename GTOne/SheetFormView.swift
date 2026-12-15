@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct SheetFormView: View {
     @State private var sections: [SheetSection] = [
@@ -31,13 +32,23 @@ struct SheetFormView: View {
     @State private var pressedID: String?
     @State private var clickDown = false
     @State private var openGeneration = 0
+    @State private var keyboardOverlap: CGFloat = 0
+    @FocusState private var editorFocused: Bool
     @StateObject private var recognizer = SpeechRecognizer()
 
     private let moveAnimation = Animation.easeInOut(duration: 0.28)
 
+    private var inputActive: Bool {
+        keyboardOverlap > 0 || recognizer.isListening
+    }
+
     var body: some View {
         VStack(spacing: 12) {
-            navigationPanel
+            if inputActive {
+                navigationTab
+            } else {
+                navigationPanel
+            }
             sectionCard
             recordButton
             if let errorMessage = recognizer.errorMessage {
@@ -49,11 +60,25 @@ struct SheetFormView: View {
             controlsBox
         }
         .padding()
+        .padding(.bottom, keyboardOverlap)
+        .animation(moveAnimation, value: inputActive)
+        .ignoresSafeArea(.keyboard, edges: .bottom)
         .navigationTitle("Fill out sheet")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: recognizer.transcript) { newValue in
             guard recognizer.isListening else { return }
             writeCurrentText(newValue)
+        }
+        .onChange(of: recognizer.isListening) { listening in
+            if listening {
+                dismissKeyboard()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
+            updateKeyboard(note)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { note in
+            updateKeyboard(note)
         }
         .navigationDestination(isPresented: $showSummary) {
             SheetSummaryView(sections: sections)
@@ -61,6 +86,23 @@ struct SheetFormView: View {
         .onDisappear {
             recognizer.stop()
         }
+    }
+
+    private var navigationTab: some View {
+        Button(action: endInput) {
+            Text("Navigation")
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .overlay {
+            RoundedRectangle(cornerRadius: 10)
+                .stroke(Color.primary.opacity(0.35), lineWidth: 1)
+        }
+        .accessibilityHint("Stops typing or listening and shows the navigation panel")
     }
 
     private var navigationPanel: some View {
@@ -217,6 +259,8 @@ struct SheetFormView: View {
                     .frame(maxWidth: .infinity)
 
                 TextEditor(text: editorText)
+                    .focused($editorFocused)
+                    .scrollDismissesKeyboard(.never)
                     .scrollContentBackground(.hidden)
                     .padding(4)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -281,6 +325,38 @@ struct SheetFormView: View {
             }
             .buttonStyle(.bordered)
             .frame(maxWidth: .infinity)
+        }
+    }
+
+    private func endInput() {
+        dismissKeyboard()
+        recognizer.stop()
+    }
+
+    private func dismissKeyboard() {
+        editorFocused = false
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
+    private func updateKeyboard(_ notification: Notification) {
+        let duration = notification.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25
+        let height: CGFloat
+        if notification.name == UIResponder.keyboardWillHideNotification {
+            height = 0
+        } else if let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect {
+            let window = UIApplication.shared.connectedScenes
+                .compactMap { $0 as? UIWindowScene }
+                .flatMap(\.windows)
+                .first(where: \.isKeyWindow)
+            let screenHeight = window?.bounds.height ?? 0
+            let homeInset = window?.safeAreaInsets.bottom ?? 0
+            let covered = screenHeight - frame.origin.y
+            height = max(0, covered - homeInset)
+        } else {
+            height = keyboardOverlap
+        }
+        withAnimation(.easeInOut(duration: duration)) {
+            keyboardOverlap = height
         }
     }
 
