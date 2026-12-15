@@ -2,9 +2,29 @@ import Foundation
 import MessageUI
 import UIKit
 
+enum SheetRating: String, CaseIterable, Hashable {
+    case high = "(h)"
+    case medium = "(m)"
+    case low = "(l)"
+
+    var name: String {
+        switch self {
+        case .high: "High"
+        case .medium: "Medium"
+        case .low: "Low"
+        }
+    }
+
+    static func labeled(_ title: String, rating: SheetRating?) -> String {
+        guard let rating else { return title }
+        return "\(title) \(rating.rawValue)"
+    }
+}
+
 struct SheetNote: Identifiable {
     let id: UUID
     var text: String
+    var rating: SheetRating? = nil
 
     init(text: String = "") {
         id = UUID()
@@ -16,6 +36,7 @@ struct SheetCheck: Identifiable {
     let id: String
     let title: String
     var text: String
+    var rating: SheetRating? = nil
 }
 
 struct TyreCell: Identifiable {
@@ -30,6 +51,7 @@ struct TyrePosition: Identifiable {
     let id: String
     let title: String
     var cells: [TyreCell]
+    var rating: SheetRating? = nil
 
     init(title: String) {
         id = title

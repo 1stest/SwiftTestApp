@@ -34,6 +34,8 @@ struct SheetFormView: View {
     @State private var selectedTyre: Int?
     @State private var selectedTyreField: Int?
     @State private var tyreConfirmed = false
+    @State private var showingRating = false
+    @State private var confirmingRerate = false
     @State private var noteScrollID: UUID?
     @State private var showSummary = false
     @State private var expanded = false
@@ -189,7 +191,7 @@ struct SheetFormView: View {
                             Button {
                                 selectNote(offset)
                             } label: {
-                                Text("Issue \(offset + 1)")
+                                Text(SheetRating.labeled("Issue \(offset + 1)", rating: note.rating))
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 12)
                                     .background(selectedNote == offset ? Color.gray.opacity(0.28) : Color.clear)
@@ -229,7 +231,7 @@ struct SheetFormView: View {
                 Button {
                     selectCheck(offset)
                 } label: {
-                    Text(check.title)
+                    Text(SheetRating.labeled(check.title, rating: check.rating))
                         .font(.subheadline)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
@@ -252,7 +254,7 @@ struct SheetFormView: View {
                 Button {
                     selectTyre(offset)
                 } label: {
-                    Text(tyre.title)
+                    Text(SheetRating.labeled(tyre.title, rating: tyre.rating))
                         .font(.subheadline)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
@@ -314,7 +316,9 @@ struct SheetFormView: View {
                     .contentShape(Rectangle())
                     .onTapGesture(perform: dismissKeyboard)
 
-                if sections[index].hasTyres {
+                if showingRating {
+                    ratingPanel
+                } else if sections[index].hasTyres {
                     tyreTable
                 } else {
                     TextEditor(text: editorText)
@@ -330,6 +334,14 @@ struct SheetFormView: View {
     }
 
     private var sectionHeader: String {
+        let title = itemTitle
+        if showingRating {
+            return "Rating - \(title)"
+        }
+        return SheetRating.labeled(title, rating: currentRating)
+    }
+
+    private var itemTitle: String {
         if sections[index].usesNotes, let selectedNote {
             return "\(sections[index].title) - Issue \(selectedNote + 1)"
         }
@@ -340,6 +352,51 @@ struct SheetFormView: View {
             return "Tyre - \(sections[index].tyres[selectedTyre].title)"
         }
         return sections[index].title
+    }
+
+    private var ratingPanel: some View {
+        Group {
+            if confirmingRerate, let currentRating {
+                VStack(spacing: 20) {
+                    Spacer(minLength: 0)
+                    Text("You rated this section as \(currentRating.name)")
+                        .font(.title3)
+                        .multilineTextAlignment(.center)
+                    Text("Would you like to rate it again?")
+                        .font(.title3)
+                        .multilineTextAlignment(.center)
+                    HStack(spacing: 28) {
+                        ratingButton("Yes", wide: false) { confirmingRerate = false }
+                        ratingButton("No", wide: false, action: closeRating)
+                    }
+                    .padding(.top, 8)
+                    Spacer(minLength: 0)
+                }
+            } else {
+                VStack(spacing: 16) {
+                    Spacer(minLength: 0)
+                    ForEach(SheetRating.allCases, id: \.self) { choice in
+                        ratingButton(choice.name) { assignRating(choice) }
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .padding(.horizontal, 24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func ratingButton(_ title: String, wide: Bool = true, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(wide ? .title3 : .body)
+                .frame(maxWidth: wide ? .infinity : nil)
+                .frame(minWidth: wide ? nil : 96)
+                .padding(.vertical, wide ? 14 : 10)
+                .padding(.horizontal, wide ? 0 : 18)
+                .background(Color.gray.opacity(0.28), in: RoundedRectangle(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
     }
 
     private var editorText: Binding<String> {
@@ -489,6 +546,8 @@ struct SheetFormView: View {
     private var controlsBox: some View {
         Panel {
             VStack(spacing: 12) {
+                Button("Rating", action: toggleRating)
+                    .frame(maxWidth: .infinity)
                 HStack(spacing: 12) {
                     Button("Redo", action: redo)
                         .frame(maxWidth: .infinity)
@@ -534,6 +593,7 @@ struct SheetFormView: View {
 
     private func openSection(_ newIndex: Int) {
         recognizer.stop()
+        closeRating()
         tyreConfirmed = false
         index = newIndex
         if sections[newIndex].usesNotes {
@@ -587,11 +647,13 @@ struct SheetFormView: View {
 
     private func selectCheck(_ checkIndex: Int) {
         recognizer.stop()
+        closeRating()
         selectedCheck = checkIndex
     }
 
     private func selectTyre(_ tyreIndex: Int) {
         recognizer.stop()
+        closeRating()
         focusedTyreCell = nil
         selectedTyre = tyreIndex
         selectedTyreField = 0
@@ -604,6 +666,7 @@ struct SheetFormView: View {
 
     private func selectNote(_ noteIndex: Int) {
         recognizer.stop()
+        closeRating()
         selectedNote = noteIndex
     }
 
@@ -620,6 +683,7 @@ struct SheetFormView: View {
     private func removeSelectedNote() {
         guard sections[index].usesNotes, let noteIndex = selectedNote else { return }
         recognizer.stop()
+        closeRating()
         var section = sections[index]
         guard section.notes.indices.contains(noteIndex) else { return }
         if noteIndex < 3 {
@@ -648,6 +712,55 @@ struct SheetFormView: View {
             return sections[index].tyres[selectedTyre].cells[field].text
         }
         return sections[index].answer
+    }
+
+    private var currentRating: SheetRating? {
+        if sections[index].usesNotes {
+            guard let selectedNote, sections[index].notes.indices.contains(selectedNote) else { return nil }
+            return sections[index].notes[selectedNote].rating
+        }
+        if sections[index].hasChecks {
+            guard let selectedCheck, sections[index].checks.indices.contains(selectedCheck) else { return nil }
+            return sections[index].checks[selectedCheck].rating
+        }
+        if sections[index].hasTyres {
+            guard let selectedTyre, sections[index].tyres.indices.contains(selectedTyre) else { return nil }
+            return sections[index].tyres[selectedTyre].rating
+        }
+        return nil
+    }
+
+    private func assignRating(_ rating: SheetRating) {
+        var section = sections[index]
+        if section.usesNotes {
+            guard let selectedNote, section.notes.indices.contains(selectedNote) else { return }
+            section.notes[selectedNote].rating = rating
+        } else if section.hasChecks {
+            guard let selectedCheck, section.checks.indices.contains(selectedCheck) else { return }
+            section.checks[selectedCheck].rating = rating
+        } else if section.hasTyres {
+            guard let selectedTyre, section.tyres.indices.contains(selectedTyre) else { return }
+            section.tyres[selectedTyre].rating = rating
+        } else {
+            return
+        }
+        sections[index] = section
+        closeRating()
+    }
+
+    private func toggleRating() {
+        dismissKeyboard()
+        if showingRating {
+            closeRating()
+            return
+        }
+        confirmingRerate = currentRating != nil
+        showingRating = true
+    }
+
+    private func closeRating() {
+        showingRating = false
+        confirmingRerate = false
     }
 
     private func writeCurrentText(_ text: String) {
@@ -698,6 +811,7 @@ struct SheetFormView: View {
 
     private func arrive(at newIndex: Int) {
         recognizer.stop()
+        closeRating()
         tyreConfirmed = false
         index = newIndex
         if sections[newIndex].usesNotes {
@@ -754,45 +868,49 @@ private struct SheetSummaryView: View {
     private func summaryBlock(_ section: SheetSection) -> some View {
         if section.usesNotes {
             let written = section.notes.enumerated().filter {
-                !$0.element.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                $0.element.rating != nil || !$0.element.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             }
             if !written.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(section.title)
                         .font(.headline)
                     ForEach(written, id: \.element.id) { offset, note in
-                        Text("Issue \(offset + 1)")
+                        Text(SheetRating.labeled("Issue \(offset + 1)", rating: note.rating))
                             .font(.subheadline)
-                        Text(note.text)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if !note.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Text(note.text)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         } else if section.hasChecks {
             let written = section.checks.filter {
-                !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                $0.rating != nil || !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             }
             if !written.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(section.title)
                         .font(.headline)
                     ForEach(written) { check in
-                        Text(check.title)
+                        Text(SheetRating.labeled(check.title, rating: check.rating))
                             .font(.subheadline)
-                        Text(check.text)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if !check.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Text(check.text)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         } else if section.hasTyres {
-            let hasText = section.tyres.contains { position in
-                position.cells.contains {
+            let hasContent = section.tyres.contains { position in
+                position.rating != nil || position.cells.contains {
                     !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 }
             }
-            if hasText {
+            if hasContent {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(section.title)
                         .font(.headline)
@@ -800,8 +918,8 @@ private struct SheetSummaryView: View {
                         let cells = position.cells.filter {
                             !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                         }
-                        if !cells.isEmpty {
-                            Text("Tyre - \(position.title)")
+                        if position.rating != nil || !cells.isEmpty {
+                            Text(SheetRating.labeled("Tyre - \(position.title)", rating: position.rating))
                                 .font(.subheadline.weight(.semibold))
                             ForEach(cells) { cell in
                                 Text(cell.label)
