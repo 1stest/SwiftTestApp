@@ -178,40 +178,51 @@ struct SheetFormView: View {
                     sectionGrid
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: expanded ? .infinity : nil)
+            .frame(
+                maxWidth: .infinity,
+                minHeight: expanded ? 0 : nil,
+                maxHeight: expanded ? .infinity : nil,
+                alignment: .top
+            )
         }
     }
 
     private var noteList: some View {
         VStack(spacing: 8) {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(spacing: 0) {
-                        ForEach(Array(sections[index].notes.enumerated()), id: \.element.id) { offset, note in
-                            Button {
-                                selectNote(offset)
-                            } label: {
-                                Text(SheetRating.labeled("Issue \(offset + 1)", rating: note.rating))
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 12)
-                                    .background(selectedNote == offset ? Color.gray.opacity(0.28) : Color.clear)
-                            }
-                            .buttonStyle(.plain)
-                            .id(note.id)
+            Color.clear
+                .frame(minHeight: 0, maxHeight: .infinity)
+                .overlay {
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            VStack(spacing: 0) {
+                                ForEach(Array(sections[index].notes.enumerated()), id: \.element.id) { offset, note in
+                                    Button {
+                                        selectNote(offset)
+                                    } label: {
+                                        Text(SheetRating.labeled("Issue \(offset + 1)", rating: note.rating))
+                                            .lineLimit(2)
+                                            .minimumScaleFactor(0.8)
+                                            .frame(maxWidth: .infinity)
+                                            .padding(.vertical, 12)
+                                            .background(selectedNote == offset ? Color.gray.opacity(0.28) : Color.clear)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .id(note.id)
 
-                            if offset < sections[index].notes.count - 1 {
-                                Divider()
-                                    .padding(.horizontal, 36)
+                                    if offset < sections[index].notes.count - 1 {
+                                        Divider()
+                                            .padding(.horizontal, 36)
+                                    }
+                                }
                             }
+                            .padding(.trailing, 14)
+                        }
+                        .onChange(of: noteScrollID) { id in
+                            guard let id else { return }
+                            proxy.scrollTo(id, anchor: .bottom)
                         }
                     }
-                    .padding(.trailing, 14)
                 }
-                .onChange(of: noteScrollID) { id in
-                    guard let id else { return }
-                    proxy.scrollTo(id, anchor: .bottom)
-                }
-            }
 
             HStack(spacing: 16) {
                 Button("Add", action: addNote)
@@ -222,53 +233,67 @@ struct SheetFormView: View {
             }
             .buttonStyle(.bordered)
         }
-        .frame(maxHeight: .infinity)
+        .frame(minHeight: 0, maxHeight: .infinity)
     }
 
     private var checkList: some View {
-        VStack(spacing: 8) {
-            ForEach(Array(sections[index].checks.enumerated()), id: \.element.id) { offset, check in
-                Button {
-                    selectCheck(offset)
-                } label: {
-                    Text(SheetRating.labeled(check.title, rating: check.rating))
-                        .font(.subheadline)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(
-                            selectedCheck == offset ? Color.gray.opacity(0.55) : Color.gray.opacity(0.28),
-                            in: RoundedRectangle(cornerRadius: 8)
-                        )
+        fittedScroll {
+            VStack(spacing: 8) {
+                ForEach(Array(sections[index].checks.enumerated()), id: \.element.id) { offset, check in
+                    Button {
+                        selectCheck(offset)
+                    } label: {
+                        Text(SheetRating.labeled(check.title, rating: check.rating))
+                            .font(.subheadline)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.8)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(
+                                selectedCheck == offset ? Color.gray.opacity(0.55) : Color.gray.opacity(0.28),
+                                in: RoundedRectangle(cornerRadius: 8)
+                            )
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
-            Spacer(minLength: 0)
         }
-        .frame(maxHeight: .infinity)
     }
 
     private var tyreList: some View {
-        VStack(spacing: 8) {
-            ForEach(Array(sections[index].tyres.enumerated()), id: \.element.id) { offset, tyre in
-                Button {
-                    selectTyre(offset)
-                } label: {
-                    Text(SheetRating.labeled(tyre.title, rating: tyre.rating))
-                        .font(.subheadline)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(
-                            selectedTyre == offset ? Color.gray.opacity(0.55) : Color.gray.opacity(0.28),
-                            in: RoundedRectangle(cornerRadius: 8)
-                        )
+        fittedScroll {
+            VStack(spacing: 8) {
+                ForEach(Array(sections[index].tyres.enumerated()), id: \.element.id) { offset, tyre in
+                    Button {
+                        selectTyre(offset)
+                    } label: {
+                        Text(SheetRating.labeled(tyre.title, rating: tyre.rating))
+                            .font(.subheadline)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.8)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(
+                                selectedTyre == offset ? Color.gray.opacity(0.55) : Color.gray.opacity(0.28),
+                                in: RoundedRectangle(cornerRadius: 8)
+                            )
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
-            Spacer(minLength: 0)
         }
-        .frame(maxHeight: .infinity)
+    }
+
+    private func fittedScroll<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        Color.clear
+            .frame(minHeight: 0, maxHeight: .infinity)
+            .overlay {
+                ScrollView {
+                    content()
+                }
+            }
     }
 
     private var sectionGrid: some View {
@@ -312,24 +337,32 @@ struct SheetFormView: View {
                 Text(sectionHeader)
                     .font(.title2)
                     .multilineTextAlignment(.center)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.7)
                     .frame(maxWidth: .infinity)
                     .contentShape(Rectangle())
                     .onTapGesture(perform: dismissKeyboard)
 
-                if showingRating {
-                    ratingPanel
-                } else if sections[index].hasTyres {
-                    tyreTable
-                } else {
-                    TextEditor(text: editorText)
-                        .focused($editorFocused)
-                        .scrollDismissesKeyboard(.never)
-                        .scrollContentBackground(.hidden)
-                        .padding(4)
-                        .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
-                }
+                Color.clear
+                    .frame(minHeight: 0, maxHeight: .infinity)
+                    .overlay {
+                        Group {
+                            if showingRating {
+                                ratingPanel
+                            } else if sections[index].hasTyres {
+                                tyreTable
+                            } else {
+                                TextEditor(text: editorText)
+                                    .focused($editorFocused)
+                                    .scrollDismissesKeyboard(.never)
+                                    .scrollContentBackground(.hidden)
+                                    .padding(4)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
             }
-            .frame(maxHeight: .infinity)
+            .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
         }
     }
 
@@ -355,35 +388,36 @@ struct SheetFormView: View {
     }
 
     private var ratingPanel: some View {
-        Group {
-            if confirmingRerate, let currentRating {
-                VStack(spacing: 20) {
-                    Spacer(minLength: 0)
-                    Text("You rated this section as \(currentRating.name)")
-                        .font(.title3)
-                        .multilineTextAlignment(.center)
-                    Text("Would you like to rate it again?")
-                        .font(.title3)
-                        .multilineTextAlignment(.center)
-                    HStack(spacing: 28) {
-                        ratingButton("Yes", wide: false) { confirmingRerate = false }
-                        ratingButton("No", wide: false, action: closeRating)
+        fittedScroll {
+            Group {
+                if confirmingRerate, let currentRating {
+                    VStack(spacing: 20) {
+                        Text("You rated this section as \(currentRating.name)")
+                            .font(.title3)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
+                        Text("Would you like to rate it again?")
+                            .font(.title3)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
+                        HStack(spacing: 28) {
+                            ratingButton("Yes", wide: false) { confirmingRerate = false }
+                            ratingButton("No", wide: false, action: closeRating)
+                        }
+                        .padding(.top, 8)
                     }
-                    .padding(.top, 8)
-                    Spacer(minLength: 0)
-                }
-            } else {
-                VStack(spacing: 16) {
-                    Spacer(minLength: 0)
-                    ForEach(SheetRating.allCases, id: \.self) { choice in
-                        ratingButton(choice.name) { assignRating(choice) }
+                } else {
+                    VStack(spacing: 16) {
+                        ForEach(SheetRating.allCases, id: \.self) { choice in
+                            ratingButton(choice.name) { assignRating(choice) }
+                        }
                     }
-                    Spacer(minLength: 0)
                 }
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
         }
-        .padding(.horizontal, 24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func ratingButton(_ title: String, wide: Bool = true, action: @escaping () -> Void) -> some View {
@@ -954,8 +988,10 @@ private struct Panel<Content: View>: View {
             .frame(
                 maxWidth: .infinity,
                 minHeight: fillsVertically ? 0 : nil,
-                maxHeight: fillsVertically ? .infinity : nil
+                maxHeight: fillsVertically ? .infinity : nil,
+                alignment: .top
             )
+            .clipShape(RoundedRectangle(cornerRadius: 10))
             .overlay {
                 RoundedRectangle(cornerRadius: 10)
                     .stroke(Color.primary.opacity(0.35), lineWidth: 1)
