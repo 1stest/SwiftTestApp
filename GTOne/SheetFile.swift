@@ -2,7 +2,7 @@ import Foundation
 import MessageUI
 import UIKit
 
-enum SheetRating: String, CaseIterable, Hashable {
+nonisolated enum SheetRating: String, CaseIterable, Hashable, Codable {
     case high = "(h)"
     case medium = "(m)"
     case low = "(l)"
@@ -21,7 +21,7 @@ enum SheetRating: String, CaseIterable, Hashable {
     }
 }
 
-struct SheetNote: Identifiable {
+nonisolated struct SheetNote: Identifiable, Codable {
     let id: UUID
     var text: String
     var rating: SheetRating? = nil
@@ -32,20 +32,20 @@ struct SheetNote: Identifiable {
     }
 }
 
-struct SheetCheck: Identifiable {
+nonisolated struct SheetCheck: Identifiable, Codable {
     let id: String
     let title: String
     var text: String
     var rating: SheetRating? = nil
 }
 
-struct TyreCell: Identifiable {
+nonisolated struct TyreCell: Identifiable, Codable {
     let id: String
     let label: String
     var text: String
 }
 
-struct TyrePosition: Identifiable {
+nonisolated struct TyrePosition: Identifiable, Codable {
     static let fieldLabels = ["In", "Mid", "Out", "Date", "Make / Size & Speed-Rating", "Report"]
 
     let id: String
@@ -62,7 +62,7 @@ struct TyrePosition: Identifiable {
     }
 }
 
-struct SheetSection: Identifiable {
+nonisolated struct SheetSection: Identifiable, Codable {
     let id: String
     let title: String
     var answer: String

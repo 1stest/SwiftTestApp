@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Edit GTOne sheet</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; margin: 24px auto; max-width: 720px; padding: 0 16px; }
+    label { display: block; margin-top: 12px; font-size: 14px; }
+    input, textarea { width: 100%; box-sizing: border-box; margin-top: 4px; padding: 8px; }
+    textarea { min-height: 72px; }
+    button { margin-top: 16px; margin-right: 8px; }
+    .error { color: #b00020; }
+    section { margin-top: 28px; }
+    h2 { margin-bottom: 0; }
+  </style>
+</head>
+<body>
+  <h1>Edit sheet</h1>
+  <p>Uses the same Supabase project as the app. The anon key stays in this browser only.</p>
+  <label>Anon key <input id="anonKey" type="password" autocomplete="off"></label>
+  <label>Email <input id="email" type="email" autocomplete="username"></label>
+  <label>Password <input id="password" type="password" autocomplete="current-password"></label>
+  <label>Sheet id <input id="sheetId"></label>
+  <button id="signIn" type="button">Sign in and load</button>
+  <button id="save" type="button" hidden>Save edits</button>
+  <p id="message"></p>
+  <div id="editor"></div>
+  <script type="module">
+    const projectURL = "https://jrffddxzaiseucsquqfy.supabase.co";
+    const anonKeyInput = document.querySelector("#anonKey");
+    const emailInput = document.querySelector("#email");
+    const passwordInput = document.querySelector("#password");
+    const sheetIdInput = document.querySelector("#sheetId");
+    const message = document.querySelector("#message");
+    const editor = document.querySelector("#editor");
+    const saveButton = document.querySelector("#save");
+    let accessToken = "";
+    let sections = [];
+
+    anonKeyInput.value = localStorage.getItem("gtones-anon-key") ?? "";
+    const params = new URLSearchParams(location.search);
+    if (params.get("id")) sheetIdInput.value = params.get("id");
+
+    document.querySelector("#signIn").addEventListener("click", loadSheet);
+    saveButton.addEventListener("click", saveSheet);
+
+    async function loadSheet() {
+      message.className = "";
+      message.textContent = "Loading…";
+      const anonKey = anonKeyInput.value.trim();
+      localStorage.setItem("gtones-anon-key", anonKey);
+      const signedIn = await request(projectURL + "/auth/v1/token?grant_type=password", anonKey, {
+        method: "POST",
+        body: JSON.stringify({ email: emailInput.value.trim(), password: passwordInput.value }),
+      });
+      if (!signedIn.ok) return fail(signedIn.body);
+      accessToken = signedIn.body.access_token;
+      const sheet = await request(
+        projectURL + "/rest/v1/sheets?id=eq." + encodeURIComponent(sheetIdInput.value.trim()) + "&select=id,cleaned",
+        anonKey,
+        { headers: { Authorization: "Bearer " + accessToken, Accept: "application/vnd.pgrst.object+json" } },
+      );
+      if (!sheet.ok) return fail(sheet.body);
+      sections = sheet.body.cleaned ?? [];
+      draw();
+      saveButton.hidden = false;
+      message.textContent = "Loaded.";
+    }
+
+    function draw() {
+      editor.replaceChildren();
+      sections.forEach((section, sectionIndex) => {
+        const block = document.createElement("section");
+        const heading = document.createElement("h2");
+        heading.textContent = section.title;
+        block.append(heading);
+        (section.notes ?? []).forEach((note, noteIndex) => {
+          block.append(field(`Issue ${noteIndex + 1} ${note.rating ?? ""}`.trim(), note.text, (value) => {
+            sections[sectionIndex].notes[noteIndex].text = value;
+          }));
+        });
+        (section.checks ?? []).forEach((check, checkIndex) => {
+          block.append(field(`${check.title} ${check.rating ?? ""}`.trim(), check.text, (value) => {
+            sections[sectionIndex].checks[checkIndex].text = value;
+          }));
+        });
+        (section.tyres ?? []).forEach((tyre, tyreIndex) => {
+          const tyreHeading = document.createElement("h3");
+          tyreHeading.textContent = `Tyre ${tyre.title} ${tyre.rating ?? ""}`.trim();
+          block.append(tyreHeading);
+          (tyre.cells ?? []).forEach((cell, cellIndex) => {
+            block.append(field(cell.label, cell.text, (value) => {
+              sections[sectionIndex].tyres[tyreIndex].cells[cellIndex].text = value;
+            }));
+          });
+        });
+        editor.append(block);
+      });
+    }
+
+    function field(labelText, value, onInput) {
+      const label = document.createElement("label");
+      label.textContent = labelText;
+      const area = document.createElement("textarea");
+      area.value = value ?? "";
+      area.addEventListener("input", () => onInput(area.value));
+      label.append(area);
+      return label;
+    }
+
+    async function saveSheet() {
+      message.className = "";
+      message.textContent = "Saving…";
+      const anonKey = anonKeyInput.value.trim();
+      const saved = await request(
+        projectURL + "/rest/v1/sheets?id=eq." + encodeURIComponent(sheetIdInput.value.trim()),
+        anonKey,
+        {
+          method: "PATCH",
+          headers: { Authorization: "Bearer " + accessToken, Prefer: "return=minimal" },
+          body: JSON.stringify({ cleaned: sections }),
+        },
+      );
+      if (!saved.ok) return fail(saved.body);
+      message.textContent = "Saved. The app can refresh this sheet.";
+    }
+
+    async function request(url, anonKey, options = {}) {
+      const headers = {
+        apikey: anonKey,
+        "Content-Type": "application/json",
+        ...(options.headers ?? {}),
+      };
+      const response = await fetch(url, { ...options, headers });
+      const text = await response.text();
+      const body = text ? JSON.parse(text) : {};
+      return { ok: response.ok, body };
+    }
+
+    function fail(body) {
+      message.className = "error";
+      message.textContent = body.message || body.error_description || body.msg || "Request failed.";
+    }
+  </script>
+</body>
+</html>

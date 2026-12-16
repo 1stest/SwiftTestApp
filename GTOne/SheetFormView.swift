@@ -38,6 +38,11 @@ struct SheetFormView: View {
     @State private var confirmingRerate = false
     @State private var noteScrollID: UUID?
     @State private var showSummary = false
+    @State private var isSubmitting = false
+    @State private var submitError: String?
+    @State private var savedSheetID: UUID?
+    @State private var savedSections: [SheetSection]?
+    @EnvironmentObject private var session: Session
     @State private var expanded = false
     @State private var pressedID: String?
     @State private var clickDown = false
@@ -67,7 +72,7 @@ struct SheetFormView: View {
             if focusedTyreCell == nil, recognizer.isListening || !isTyping {
                 recordButton
             }
-            if let errorMessage = recognizer.errorMessage {
+            if let errorMessage = recognizer.errorMessage ?? submitError {
                 Text(errorMessage)
                     .font(.footnote)
                     .foregroundStyle(.red)
@@ -107,7 +112,11 @@ struct SheetFormView: View {
             }
         }
         .navigationDestination(isPresented: $showSummary) {
-            SheetSummaryView(sections: sections)
+            SheetSummaryView(
+                token: session.accessToken ?? "",
+                sheetID: savedSheetID,
+                sections: savedSections ?? sections
+            )
         }
         .onDisappear {
             recognizer.stop()
@@ -596,7 +605,8 @@ struct SheetFormView: View {
                         .frame(maxWidth: .infinity)
                         .disabled(index == sections.count - 1)
                 }
-                Button("Finish", action: finish)
+                Button(isSubmitting ? "Saving…" : "Finish", action: finish)
+                    .disabled(isSubmitting)
                     .buttonStyle(.borderedProminent)
                     .frame(maxWidth: .infinity)
             }
@@ -878,16 +888,49 @@ struct SheetFormView: View {
 
     private func finish() {
         recognizer.stop()
-        showSummary = true
+        submitError = nil
+        guard let token = session.accessToken else {
+            submitError = "Sign in again."
+            return
+        }
+        isSubmitting = true
+        let snapshot = sections
+        Task {
+            do {
+                let saved = try await SheetStore.submit(snapshot, token: token)
+                savedSheetID = saved.id
+                savedSections = saved.cleaned
+                showSummary = true
+            } catch {
+                submitError = error.localizedDescription
+            }
+            isSubmitting = false
+        }
     }
 }
 
-private struct SheetSummaryView: View {
-    let sections: [SheetSection]
+struct SheetSummaryView: View {
+    let token: String
+    let sheetID: UUID?
+    @State var sections: [SheetSection]
+    @State private var status: String?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
+                if let sheetID {
+                    Text(sheetID.uuidString)
+                        .font(.footnote)
+                        .textSelection(.enabled)
+                    Text("Use this id on the editing website. Refresh after it is saved there.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                if let status {
+                    Text(status)
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                }
                 ForEach(sections) { section in
                     summaryBlock(section)
                 }
@@ -896,6 +939,22 @@ private struct SheetSummaryView: View {
         }
         .navigationTitle("Finished")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            Button("Refresh", action: refresh)
+                .disabled(sheetID == nil)
+        }
+    }
+
+    private func refresh() {
+        guard let sheetID else { return }
+        status = nil
+        Task {
+            do {
+                sections = try await SheetStore.fetch(id: sheetID, token: token).cleaned
+            } catch {
+                status = error.localizedDescription
+            }
+        }
     }
 
     @ViewBuilder

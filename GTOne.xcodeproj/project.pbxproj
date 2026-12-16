@@ -16,6 +16,7 @@
 		A10000000000000000000007 /* TextDemoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000018 /* TextDemoView.swift */; };
 		A10000000000000000000008 /* SheetFormView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000019 /* SheetFormView.swift */; };
 		A10000000000000000000009 /* SheetFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001A /* SheetFile.swift */; };
+		A1000000000000000000000A /* SheetBackend.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001B /* SheetBackend.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -29,6 +30,7 @@
 		A10000000000000000000018 /* TextDemoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextDemoView.swift; sourceTree = "<group>"; };
 		A10000000000000000000019 /* SheetFormView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheetFormView.swift; sourceTree = "<group>"; };
 		A1000000000000000000001A /* SheetFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheetFile.swift; sourceTree = "<group>"; };
+		A1000000000000000000001B /* SheetBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheetBackend.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -61,6 +63,7 @@
 				A10000000000000000000018 /* TextDemoView.swift */,
 				A10000000000000000000019 /* SheetFormView.swift */,
 				A1000000000000000000001A /* SheetFile.swift */,
+				A1000000000000000000001B /* SheetBackend.swift */,
 				A10000000000000000000013 /* Assets.xcassets */,
 			);
 			path = GTOne;
@@ -151,6 +154,7 @@
 				A10000000000000000000007 /* TextDemoView.swift in Sources */,
 				A10000000000000000000008 /* SheetFormView.swift in Sources */,
 				A10000000000000000000009 /* SheetFile.swift in Sources */,
+				A1000000000000000000000A /* SheetBackend.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -206,6 +210,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "The microphone is used to turn your speech into text.";
+				INFOPLIST_KEY_SUPABASE_ANON_KEY = "";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Speech recognition turns what you say into text on this device.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -237,6 +242,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "The microphone is used to turn your speech into text.";
+				INFOPLIST_KEY_SUPABASE_ANON_KEY = "";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Speech recognition turns what you say into text on this device.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;

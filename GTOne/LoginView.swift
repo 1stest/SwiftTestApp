@@ -1,13 +1,11 @@
 import SwiftUI
 
 struct LoginView: View {
-    @State private var username = ""
+    @StateObject private var session = Session()
+    @State private var email = ""
     @State private var password = ""
-    @State private var showError = false
+    @State private var isWorking = false
     @State private var isLoggedIn = false
-
-    private let expectedUsername = "Zach"
-    private let expectedPassword = "123"
 
     var body: some View {
         NavigationStack {
@@ -15,34 +13,38 @@ struct LoginView: View {
                 Text("Log in")
                     .font(.largeTitle)
 
-                TextField("Username", text: $username)
+                TextField("Email", text: $email)
                     .textFieldStyle(.roundedBorder)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
+                    .keyboardType(.emailAddress)
+                    .textContentType(.username)
 
                 SecureField("Password", text: $password)
                     .textFieldStyle(.roundedBorder)
+                    .textContentType(.password)
 
-                if showError {
-                    Text("Wrong username or password.")
+                if let errorMessage = session.errorMessage {
+                    Text(errorMessage)
                         .foregroundStyle(.red)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
-                Button("Log in") {
-                    let typedName = username.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if typedName == expectedUsername && password == expectedPassword {
-                        showError = false
-                        isLoggedIn = true
-                    } else {
-                        showError = true
+                Button(isWorking ? "Signing in…" : "Log in") {
+                    isWorking = true
+                    Task {
+                        isLoggedIn = await session.signIn(email: email, password: password)
+                        isWorking = false
                     }
                 }
                 .buttonStyle(.borderedProminent)
+                .disabled(isWorking)
             }
             .padding()
             .navigationDestination(isPresented: $isLoggedIn) {
                 MainMenuView()
             }
         }
+        .environmentObject(session)
     }
 }
