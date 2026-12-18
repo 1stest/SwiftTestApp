@@ -88,7 +88,8 @@ create table if not exists public.sheets (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   original jsonb not null,
-  cleaned jsonb not null default '[]'::jsonb
+  cleaned jsonb not null default '[]'::jsonb,
+  supervised jsonb
 );
 
 create table if not exists public.external_cache (
@@ -134,6 +135,11 @@ create policy sheets_update on public.sheets
   for update to authenticated
   using (user_id = auth.uid())
   with check (user_id = auth.uid());
+
+grant select, insert, update on table public.sheets to authenticated;
+grant execute on function public.clean_text(text) to authenticated;
+grant execute on function public.clean_sections(jsonb) to authenticated;
+grant execute on function public.prepare_sheet() to authenticated;
 
 do $$
 begin
